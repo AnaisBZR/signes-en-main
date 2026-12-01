@@ -22,6 +22,10 @@ const EnLigne = {
   envoiEnCours: null,
 
   disponible() { return !!(CONFIG_SITE.supabase?.url && CONFIG_SITE.supabase?.cle); },
+  /** Clé publique du CAPTCHA Cloudflare Turnstile, si la protection est activée dans Supabase. */
+  captcha() { return CONFIG_SITE.supabase?.captcha || ""; },
+  /** Jeton CAPTCHA à joindre à l'inscription ou à la connexion (format attendu par Supabase Auth). */
+  securite(jeton) { return jeton ? { gotrue_meta_security: { captcha_token: jeton } } : {}; },
   identifiant(pseudo) { return `${String(pseudo).toLowerCase()}@${CONFIG_SITE.supabase?.domaine || "pseudo.signes-en-main.invalid"}`; },
 
   // --- session (jetons de connexion) ---
@@ -70,6 +74,7 @@ const EnLigne = {
     if (/invalid login|invalid_credentials|invalid_grant/.test(brut)) return "Pseudo ou mot de passe incorrect.";
     if (/weak_password|password should/.test(brut)) return `Mot de passe trop faible : au moins ${this.MDP_MIN} caractères.`;
     if (/email.*(invalid|not authorized)|email_address_invalid/.test(brut)) return "Le serveur refuse les identifiants fabriqués : la configuration du projet est à vérifier.";
+    if (/captcha/.test(brut)) return "La vérification anti-robot a échoué ou a expiré : réessayez.";
     if (/confirm/.test(brut)) return "Le serveur demande de confirmer un e-mail : il faut désactiver « Confirm email » dans Supabase.";
     if (status === 429 || /rate limit/.test(brut)) return "Trop d'essais d'affilée : réessayez dans quelques minutes.";
     if (status >= 500) return "Le serveur a un problème. Réessayez plus tard.";
@@ -100,12 +105,12 @@ const EnLigne = {
     return "";
   },
   /** Crée le compte en ligne et le rattache au profil local actif (créé s'il n'existe pas). */
-  async inscrire(pseudo, mdp) {
+  async inscrire(pseudo, mdp, { captcha } = {}) {
     const erreur = this.verifierPseudo(pseudo);
     if (erreur) throw new Error(erreur);
     if (String(mdp).length < this.MDP_MIN) throw new Error(`Le mot de passe doit faire au moins ${this.MDP_MIN} caractères.`);
     if (!(await this.requete("/rest/v1/rpc/pseudo_libre", { corps: { p: pseudo } }))) throw new Error("Ce pseudo est déjà pris.");
-    const r = await this.requete("/auth/v1/signup", { corps: { email: this.identifiant(pseudo), password: mdp } });
+    const r = await this.requete("/auth/v1/signup", { corps: { email: this.identifiant(pseudo), password: mdp, ...this.securite(captcha) } });
     if (!r?.access_token) throw new Error(this.messageErreur(400, { msg: "confirm" }));
     const profil = this.rattacher(r.user.id, pseudo, null);
     this.garderSession(r, pseudo);
@@ -118,9 +123,9 @@ const EnLigne = {
    * sauf si « avecProfilActif » : le profil actif (non rattaché) est alors rattaché, et sa
    * progression ajoutée à celle du compte.
    */
-  async connecter(pseudo, mdp, { avecProfilActif = false } = {}) {
+  async connecter(pseudo, mdp, { avecProfilActif = false, captcha } = {}) {
     if (!this.PSEUDO.test(pseudo)) throw new Error("Pseudo ou mot de passe incorrect.");
-    const r = await this.requete("/auth/v1/token?grant_type=password", { corps: { email: this.identifiant(pseudo), password: mdp } });
+    const r = await this.requete("/auth/v1/token?grant_type=password", { corps: { email: this.identifiant(pseudo), password: mdp, ...this.securite(captcha) } });
     let fiche = null;
     try {
       const f = await this.requete("/rest/v1/rpc/mon_compte", { corps: {}, jeton: r.access_token });

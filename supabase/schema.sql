@@ -47,15 +47,20 @@ create table if not exists public.amities (
   check (demandeur <> destinataire)
 );
 
+-- La liste d'amis cherche aussi les demandes reçues : index sur le destinataire
+-- (le demandeur est déjà couvert par la clé primaire).
+create index if not exists amities_destinataire on public.amities (destinataire);
+
 alter table public.comptes enable row level security;
 alter table public.sauvegardes enable row level security;
 alter table public.amities enable row level security;
 
 -- Chacun ne lit que sa propre ligne ; aucune écriture directe (fonctions seulement).
 drop policy if exists "lire mon compte" on public.comptes;
-create policy "lire mon compte" on public.comptes for select to authenticated using (id = auth.uid());
+-- « (select auth.uid()) » plutôt que « auth.uid() » : calculé une fois par requête, pas à chaque ligne.
+create policy "lire mon compte" on public.comptes for select to authenticated using (id = (select auth.uid()));
 drop policy if exists "lire ma sauvegarde" on public.sauvegardes;
-create policy "lire ma sauvegarde" on public.sauvegardes for select to authenticated using (id = auth.uid());
+create policy "lire ma sauvegarde" on public.sauvegardes for select to authenticated using (id = (select auth.uid()));
 -- amities : aucune politique = aucun accès direct.
 
 -- ---------------------------------------------------------------------

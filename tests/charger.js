@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const RACINE = path.join(__dirname, "..");
 const FICHIERS = ["js/data.js", "js/progress.js", "js/avatar.js", "js/dictionnaire.js", "js/alphabet.js", "js/phrases.js", "js/exercices.js", "js/comprendre.js",
-  "js/descriptions.js", "js/page-dictionnaire.js", "js/signalements.js", "js/credits.js", "js/en-ligne.js"];
+  "js/descriptions.js", "js/page-dictionnaire.js", "js/signalements.js", "js/credits.js", "js/en-ligne.js", "js/pages-info.js"];
 
 function fauxStockage() {
   const m = new Map();

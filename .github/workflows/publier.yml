@@ -1,6 +1,6 @@
 # Mise en ligne automatique sur GitHub Pages, à chaque « git push » sur la branche main.
 # Les tests passent d'abord : si l'un d'eux échoue, l'ancienne version du site reste en ligne.
-# Seul le site est publié (index.html, css/, js/) : pas les outils, les scripts ni les essais.
+# Seul le site est publié (page, styles, scripts, polices, icônes, service worker) : pas les outils ni les essais.
 name: Publier le site
 
 on:
@@ -33,7 +33,7 @@ jobs:
       - name: Préparer le site
         run: |
           mkdir _site
-          cp -r index.html css js _site/
+          cp -r index.html sw.js manifest.webmanifest css js fonts img _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

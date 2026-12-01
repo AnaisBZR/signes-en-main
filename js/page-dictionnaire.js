@@ -192,7 +192,10 @@ const boutonGaucher = (classe = "") => `
 function sourcesVideo(url) {
   const m = url.match(/^(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons)\/(\w\/\w\w\/([^/?#]+))$/);
   const mp4 = m ? `${m[1]}/transcoded/${m[2]}/${m[3]}.360p.mpeg4.mov` : "";
-  return `<source src="${echapper(url)}" type="video/webm">${mp4 ? `<source src="${echapper(mp4)}" type="video/mp4">` : ""}`;
+  // Version 480p préparée par Commons (js/transcodages.js) : plus légère que l'original en 720p.
+  // L'original suit : le navigateur s'en sert si la version allégée ne se charge pas.
+  const leger = m && window.VIDEOS_ALLEGEES?.has(m[2]) ? `${m[1]}/transcoded/${m[2]}/${m[3]}.480p.vp9.webm` : "";
+  return `${leger ? `<source src="${echapper(leger)}" type='video/webm; codecs="vp9"'>` : ""}<source src="${echapper(url)}" type="video/webm">${mp4 ? `<source src="${echapper(mp4)}" type="video/mp4">` : ""}`;
 }
 
 /** Lecteur vidéo réutilisable (vraie vidéo LSF + crédits). label : ce que lit un lecteur d'écran. */
@@ -200,17 +203,19 @@ function htmlVideo(v, { autoplay = true, label = "Vidéo du signe" } = {}) {
   // En mode gaucher, l'image est retournée : les commandes du navigateur le seraient aussi
   // (barre de temps à l'envers), on les remplace donc par les nôtres (.video-lecture).
   const gaucher = Reglages.gaucher;
+  // Mouvements réduits demandés par l'appareil : pas de lecture automatique, on lance soi-même.
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) autoplay = false;
   return `
     <div class="video-lsf">
       <video ${autoplay ? "autoplay" : ""} muted loop playsinline ${gaucher ? "" : "controls"} preload="metadata"
         aria-label="${echapper(label)}" data-page="${echapper(v.page)}">${sourcesVideo(v.url)}</video>
       <div class="video-barre">
         <div class="video-lecture">
-          <button class="lire" aria-label="Pause">❚❚</button>
+          <button class="lire" aria-label="${autoplay ? "Pause" : "Lire"}">${autoplay ? "❚❚" : "▶"}</button>
           <input type="range" min="0" max="1000" value="0" step="1" aria-label="Position dans la vidéo">
         </div>
         <div class="vitesses video-vitesses">
-          <button data-v="0.5">0,5×</button><button data-v="0.75">0,75×</button><button data-v="1" class="actif">1×</button>
+          <button data-v="0.5" aria-pressed="false" aria-label="Vitesse 0,5">0,5×</button><button data-v="0.75" aria-pressed="false" aria-label="Vitesse 0,75">0,75×</button><button data-v="1" class="actif" aria-pressed="true" aria-label="Vitesse normale">1×</button>
         </div>
         ${boutonGaucher()}
         <span class="video-credit">
@@ -225,7 +230,7 @@ function brancherVitesses(zone) {
   const video = zone.querySelector("video");
   zone.querySelectorAll(".video-vitesses button").forEach(b => (b.onclick = () => {
     video.playbackRate = parseFloat(b.dataset.v);
-    zone.querySelectorAll(".video-vitesses button").forEach(x => x.classList.toggle("actif", x === b));
+    zone.querySelectorAll(".video-vitesses button").forEach(x => { x.classList.toggle("actif", x === b); x.setAttribute("aria-pressed", String(x === b)); });
   }));
   // Commandes maison (mode gaucher) : lecture/pause et barre de temps
   const lire = zone.querySelector(".video-lecture .lire"), barre = zone.querySelector(".video-lecture input");

@@ -3,6 +3,11 @@
    titres en serif (Fraunces), texte en Inter, vert sapin, sable et terre cuite,
    des filets fins plutôt que des ombres, des boutons plats, sans noir pur.
    ===================================================================== */
+/* Polices hébergées sur le site (pas d'appel à Google Fonts) : Fraunces et Inter, licence SIL OFL 1.1
+   (voir fonts/OFL-*.txt). Sous-ensemble « latin » : couvre le français, guillemets et apostrophes compris. */
+@font-face { font-family: "Fraunces"; font-style: normal; font-weight: 400 500; font-display: swap; src: url("../fonts/fraunces-latin.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 400 700; font-display: swap; src: url("../fonts/inter-latin.woff2") format("woff2"); }
+
 :root {
   --fond: #f2efe7;          /* sable clair */
   --fond-2: #e8e3d7;
@@ -886,3 +891,63 @@ html[data-theme="sombre"] .calendrier { --cal-max: var(--accent-texte); }
 .carte-demande { flex-wrap: wrap; }
 .carte-profil > .carte-actions { display: flex; flex: 0 0 100%; gap: 8px; }
 .carte-actions .btn { flex: 1; }
+
+/* ---------------------------------------------------------------------
+   Vague 1 : stockage protégé, sprint réglable, mots de passe, calendrier au clavier
+   --------------------------------------------------------------------- */
+/* la barre du haut (collante) ne cache jamais l'élément qui a le focus (WCAG 2.4.11) */
+html { scroll-padding-top: 90px; }
+.lien-bouton { background: none; border: none; padding: 2px 0; font: inherit; font-weight: 600; color: var(--accent-texte);
+  text-decoration: underline; cursor: pointer; min-height: 24px; }
+.lien-bouton:hover { color: var(--accent-fonce); }
+.btn-petit { margin-top: 0; padding: 8px 14px; font-size: .88rem; }
+.vitesses button { min-height: 28px; min-width: 32px; }
+
+/* Sprint : durée au choix */
+.choix-duree { border: none; padding: 0; margin: 4px 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.choix-duree legend { font-weight: 600; margin-bottom: 8px; padding: 0; }
+.choix-duree label { cursor: pointer; }
+.choix-duree input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.choix-duree span { display: inline-block; padding: 9px 16px; border-radius: 10px; background: var(--fond-2); font-weight: 600; min-height: 24px; }
+.choix-duree input:checked + span { background: var(--accent); color: #fff; }
+.choix-duree input:focus-visible + span { outline: 3px solid var(--accent-texte); outline-offset: 3px; }
+.sprint { position: relative; }
+.sprint.en-pause .sprint-video, .sprint.en-pause .consigne { visibility: hidden; }
+.sprint-pause-message { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center;
+  font-weight: 600; color: var(--doux); pointer-events: none; }
+.sprint-pause-message[hidden] { display: none; }
+
+/* Mots de passe : bouton « Afficher » */
+.champ-mdp { display: flex; gap: 8px; align-items: stretch; }
+.champ-mdp input { flex: 1; min-width: 0; }
+.btn-voir-mdp { border: 1px solid var(--bord); background: var(--surface); color: var(--texte); border-radius: 10px; padding: 0 14px;
+  font: inherit; font-size: .88rem; font-weight: 600; cursor: pointer; min-width: 90px; }
+.btn-voir-mdp:hover { background: var(--fond-2); }
+.zone-captcha { margin: 0 0 16px; min-height: 65px; }
+
+/* Calendrier : contrastes d'au moins 3:1 pour les cases travaillées, parcours au clavier, liste */
+.jour.n1 { background: color-mix(in srgb, var(--accent) 50%, var(--surface)); }
+.jour.n2 { background: color-mix(in srgb, var(--accent) 68%, var(--surface)); }
+.jour.n3 { background: color-mix(in srgb, var(--accent) 85%, var(--surface)); }
+/* contour des jours travaillés : repérables (3:1) même quand la couleur est pâle */
+.cal-grille .jour.n1, .cal-grille .jour.n2, .cal-grille .jour.n3 { box-shadow: inset 0 0 0 1px var(--accent-texte); }
+.cal-grille:focus-visible { outline: 3px solid var(--accent-texte); outline-offset: 4px; border-radius: 4px; }
+.cal-liste { margin-top: 12px; font-size: .9rem; }
+.cal-liste summary { cursor: pointer; font-weight: 600; color: var(--accent-texte); min-height: 24px; }
+.cal-liste ul { margin: 8px 0 0; padding-left: 20px; max-height: 260px; overflow: auto; }
+
+/* Mode contraste élevé de Windows : les cases et les pastilles gardent un contour */
+@media (forced-colors: active) {
+  .jour { border: 1px solid CanvasText; }
+  .jour.n0, .jour.futur { border-style: dotted; }
+  .choix-duree input:checked + span { outline: 2px solid Highlight; }
+}
+
+/* Pages de texte (confidentialité, accessibilité) */
+.page-texte { max-width: 760px; }
+.page-texte ul { padding-left: 22px; }
+.page-texte li { margin-bottom: 8px; }
+.footer a { display: inline-block; padding: 3px 0; }
+
+/* Cibles d'au moins 24 px de haut pour les liens isolés (WCAG 2.5.8) */
+.retour, .nav-signes a, .stat .petit a { display: inline-block; padding-block: 3px; min-height: 24px; }

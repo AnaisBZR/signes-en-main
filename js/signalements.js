@@ -8,7 +8,10 @@ const CONFIG_SITE = {
   // Comptes en ligne et amis (js/en-ligne.js) : projet Supabase. La clé « anon » est publique
   // (faite pour être dans le site) ; la sécurité est assurée par supabase/schema.sql.
   // Tant que url et cle sont vides, la connexion et les amis restent cachés.
-  supabase: { url: "https://mjslicisogujmwyphuxo.supabase.co", cle: "sb_publishable_GwuefTn4OQHVrt823VM91Q_RCWJGnQq", domaine: "pseudo.signes-en-main.invalid" }
+  // captcha : clé publique (« site key ») Cloudflare Turnstile, à remplir seulement après avoir
+  // activé la protection CAPTCHA dans Supabase (voir supabase/LISEZ-MOI.md). Vide : pas de CAPTCHA.
+  supabase: { url: "https://mjslicisogujmwyphuxo.supabase.co", cle: "sb_publishable_GwuefTn4OQHVrt823VM91Q_RCWJGnQq", domaine: "pseudo.signes-en-main.invalid",
+    captcha: "" }
 };
 
 const Signalements = {

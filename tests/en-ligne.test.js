@@ -173,3 +173,17 @@ test("déconnexion : la session est oubliée, la progression reste sur l'apparei
   assert.ok(a.Progression.carte("chat"));
   assert.ok(serveur.sauvegardes.get(a.Profils.actif().compte.id).progression.cartes.chat, "dernier envoi avant de partir");
 });
+
+test("CAPTCHA : le jeton part avec l'inscription et la connexion, seulement s'il est configuré", async () => {
+  const serveur = fauxSupabase(), corps = [];
+  const a = appareil(serveur);
+  a.EnLigne.transport = (url, o) => { if (url.includes("/auth/v1/")) corps.push(JSON.parse(o.body || "{}")); return serveur.transport(url, o); };
+  assert.equal(a.EnLigne.captcha(), "");
+  await a.EnLigne.inscrire("Lina", "motdepasse1");
+  assert.equal(corps.at(-1).gotrue_meta_security, undefined, "pas de CAPTCHA configuré : rien n'est ajouté");
+  await a.EnLigne.deconnecter();
+  a.CONFIG_SITE.supabase.captcha = "cle-publique";
+  await a.EnLigne.connecter("Lina", "motdepasse1", { captcha: "jeton-123" });
+  assert.deepEqual(corps.find(c => c.password && c.gotrue_meta_security)?.gotrue_meta_security, { captcha_token: "jeton-123" });
+  assert.match(a.EnLigne.messageErreur(400, { msg: "captcha protection: request disallowed (invalid-input-response)" }), /anti-robot/);
+});

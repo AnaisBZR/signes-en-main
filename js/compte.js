@@ -254,7 +254,7 @@ function htmlCalendrier() {
   const auj = new Date(); auj.setHours(12, 0, 0, 0);
   const lundi = (auj.getDay() + 6) % 7; // 0 = lundi
   const debut = new Date(auj); debut.setDate(auj.getDate() - lundi - 7 * (SEMAINES_CALENDRIER - 1));
-  const cases = [], mois = [];
+  const cases = [], mois = [], liste = [];
   let nbActifs = 0, moisPrec = -1;
   for (let i = 0; i < SEMAINES_CALENDRIER * 7; i++) {
     const d = new Date(debut); d.setDate(debut.getDate() + i);
@@ -266,6 +266,7 @@ function htmlCalendrier() {
     if (d > auj) { cases.push(`<span class="jour futur"></span>`); continue; }
     const e = p.journal?.[jour], actif = actifs.has(jour);
     if (actif) nbActifs++;
+    if (actif || e) liste.unshift(texteJour(jour, e, actif));
     cases.push(`<span class="jour n${niveauJour(e, actif)}" data-info="${echapper(texteJour(jour, e, actif))}"></span>`);
   }
   return `
@@ -273,12 +274,18 @@ function htmlCalendrier() {
       <div class="cal-mois" aria-hidden="true">${mois.map(m => `<span>${m}</span>`).join("")}</div>
       <div class="cal-corps">
         <div class="cal-jours" aria-hidden="true"><span>lun.</span><span></span><span>mer.</span><span></span><span>ven.</span><span></span><span></span></div>
-        <div class="cal-grille" role="img" aria-label="${nbActifs} jour${nbActifs > 1 ? "s" : ""} de travail sur les ${SEMAINES_CALENDRIER} dernières semaines">${cases.join("")}</div>
+        <div class="cal-grille" tabindex="0" role="group" aria-roledescription="calendrier"
+          aria-label="${nbActifs} jour${nbActifs > 1 ? "s" : ""} de travail sur les ${SEMAINES_CALENDRIER} dernières semaines. Flèches pour parcourir les jours."
+          aria-describedby="cal-info">${cases.join("")}</div>
       </div>
       <div class="cal-pied">
-        <p class="petit" id="cal-info" aria-live="polite">${nbActifs} jour${nbActifs > 1 ? "s" : ""} de travail sur les ${SEMAINES_CALENDRIER} dernières semaines. Survolez une case pour le détail.</p>
+        <p class="petit" id="cal-info" aria-live="polite">${nbActifs} jour${nbActifs > 1 ? "s" : ""} de travail sur les ${SEMAINES_CALENDRIER} dernières semaines. Survolez ou touchez une case (ou utilisez les flèches) pour le détail.</p>
         <span class="cal-legende petit" aria-hidden="true">Moins <span class="jour n0"></span><span class="jour n1"></span><span class="jour n2"></span><span class="jour n3"></span><span class="jour n4"></span> Plus</span>
       </div>
+      ${liste.length ? `<details class="cal-liste">
+        <summary>Voir jour par jour (${liste.length})</summary>
+        <ul>${liste.map(l => `<li>${echapper(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join("")}</ul>
+      </details>` : ""}
     </div>`;
 }
 
@@ -291,12 +298,25 @@ function brancherCalendrier() {
     app.querySelectorAll(".jour.survol").forEach(x => x.classList.remove("survol"));
     if (c) { c.classList.add("survol"); info.textContent = c.dataset.info; }
   };
-  grille.addEventListener("pointerover", montrer);
-  grille.addEventListener("click", montrer);
-  grille.addEventListener("pointerleave", () => {
+  const effacer = () => {
     app.querySelectorAll(".jour.survol").forEach(x => x.classList.remove("survol"));
     info.textContent = defaut;
+  };
+  grille.addEventListener("pointerover", montrer);
+  grille.addEventListener("click", montrer);
+  grille.addEventListener("pointerleave", () => { if (document.activeElement !== grille) effacer(); });
+  // Au clavier : flèches (← → d'un jour, ↑ ↓ d'une semaine), Début / Fin, Échap pour fermer.
+  const jours = [...grille.querySelectorAll(".jour[data-info]")];
+  let i = -1;
+  const aller = n => { i = Math.max(0, Math.min(jours.length - 1, n)); montrer({ target: jours[i] }); };
+  grille.addEventListener("keydown", ev => {
+    const pas = { ArrowRight: 7, ArrowLeft: -7, ArrowDown: 1, ArrowUp: -1 }[ev.key];
+    if (pas) { ev.preventDefault(); aller(i < 0 ? jours.length - 1 : i + pas); }
+    else if (ev.key === "Home") { ev.preventDefault(); aller(0); }
+    else if (ev.key === "End") { ev.preventDefault(); aller(jours.length - 1); }
+    else if (ev.key === "Escape") { i = -1; effacer(); }
   });
+  grille.addEventListener("blur", () => { i = -1; effacer(); });
 }
 
 // ---------------------------------------------------------------------
@@ -364,12 +384,16 @@ function pageConnexion(mode) {
           autocapitalize="off" spellcheck="false" aria-describedby="aide-pseudo">
         <span class="petit" id="aide-pseudo">${inscription ? "3 à 20 caractères : lettres sans accent, chiffres, « _ » ou « - ». Vos amis vous trouveront avec ce pseudo, qui ne pourra plus être changé." : ""}</span>
       </label>
-      <label class="champ-nom"><span>Mot de passe</span>
-        <input id="mdp" type="password" name="password" autocomplete="${inscription ? "new-password" : "current-password"}" required minlength="${inscription ? EnLigne.MDP_MIN : 1}">
+      <label class="champ-nom"><span id="lib-mdp">Mot de passe</span>
+        <span class="champ-mdp"><input id="mdp" aria-labelledby="lib-mdp" type="password" name="password" autocomplete="${inscription ? "new-password" : "current-password"}" required minlength="${inscription ? EnLigne.MDP_MIN : 1}">
+          <button type="button" class="btn-voir-mdp">Afficher<span class="visuellement-cache"> le mot de passe</span></button></span>
         ${inscription ? `<span class="petit">Au moins ${EnLigne.MDP_MIN} caractères. <strong>Notez-le bien</strong> : sans adresse e-mail, un mot de passe oublié ne peut pas être récupéré.</span>` : ""}
       </label>
       ${inscription ? `<label class="champ-nom"><span>Mot de passe, encore une fois</span>
         <input id="mdp2" type="password" autocomplete="new-password" required></label>` : ""}
+      ${inscription ? `<label class="case-simple"><input type="checkbox" id="age-ok" required>
+        <span>J'ai 15 ans ou plus, ou l'un de mes parents est d'accord pour que je crée ce compte.</span></label>` : ""}
+      ${EnLigne.captcha() ? `<div id="captcha" class="zone-captcha"></div>` : ""}
       ${proposerActif ? `<label class="case-simple"><input type="checkbox" id="avec-actif">
         <span>Ajouter à ce compte la progression du profil « ${echapper(actif.nom)} » de cet appareil</span></label>` : ""}
       ${inscription && actif && !actif.compte ? `<p class="petit">Le compte reprendra le personnage et la progression du profil « ${echapper(actif.nom)} ».</p>` : ""}
@@ -380,12 +404,16 @@ function pageConnexion(mode) {
       <p id="erreur-compte" class="msg-ko" role="alert"></p>
       <p class="petit">Le compte en ligne enregistre votre pseudo, votre personnage et votre progression (sur le service Supabase).
         Vos amis voient seulement votre pseudo, votre personnage, votre série, vos signes appris et vos jours de travail.
-        Vous pouvez supprimer votre compte à tout moment.</p>
+        Vous pouvez supprimer votre compte à tout moment. <a href="#/confidentialite">Données et confidentialité</a></p>
+      ${inscription ? `<p class="petit">Moins de 15 ans ? Le site s'utilise très bien sans compte : la progression reste alors sur cet appareil.</p>` : ""}
     </form>`;
   const form = document.getElementById("form-compte"), erreur = document.getElementById("erreur-compte");
+  brancherVoirMdp(form);
+  const captcha = EnLigne.captcha() ? brancherCaptcha(document.getElementById("captcha")) : null;
   form.onsubmit = async ev => {
     ev.preventDefault();
     erreur.textContent = "";
+    if (captcha && !captcha.jeton()) { erreur.textContent = "Patientez un instant : la vérification anti-robot n'est pas encore terminée."; return; }
     const pseudo = document.getElementById("pseudo").value.trim(), mdp = document.getElementById("mdp").value;
     if (inscription) {
       const e = EnLigne.verifierPseudo(pseudo);
@@ -395,16 +423,49 @@ function pageConnexion(mode) {
     const bouton = form.querySelector('button[type="submit"]');
     bouton.disabled = true; bouton.textContent = inscription ? "Création…" : "Connexion…";
     try {
-      if (inscription) await EnLigne.inscrire(pseudo, mdp);
-      else await EnLigne.connecter(pseudo, mdp, { avecProfilActif: !!document.getElementById("avec-actif")?.checked });
+      if (inscription) await EnLigne.inscrire(pseudo, mdp, { captcha: captcha?.jeton() });
+      else await EnLigne.connecter(pseudo, mdp, { avecProfilActif: !!document.getElementById("avec-actif")?.checked, captcha: captcha?.jeton() });
       profilChange();
       location.hash = "#/compte";
     } catch (e) {
       erreur.textContent = e.message;
+      captcha?.recommencer(); // un jeton ne sert qu'une fois
       bouton.disabled = false; bouton.textContent = inscription ? "Créer mon compte" : "Se connecter";
     }
   };
   document.getElementById("pseudo").focus();
+}
+
+/** Boutons « Afficher / Masquer » des mots de passe d'un formulaire. */
+function brancherVoirMdp(form) {
+  form.querySelectorAll(".btn-voir-mdp").forEach(b => (b.onclick = () => {
+    const champ = b.parentElement.querySelector("input"), voir = champ.type === "password";
+    champ.type = voir ? "text" : "password";
+    b.firstChild.textContent = voir ? "Masquer" : "Afficher";
+  }));
+}
+
+/**
+ * CAPTCHA Cloudflare Turnstile (seulement si CONFIG_SITE.supabase.captcha est rempli) :
+ * le plus souvent invisible, sans image à déchiffrer. Le script n'est chargé que sur cette page.
+ */
+function brancherCaptcha(zone) {
+  let jeton = "", id = null;
+  const afficher = () => {
+    if (!zone.isConnected) return;
+    id = turnstile.render(zone, { sitekey: EnLigne.captcha(), language: "fr", callback: j => (jeton = j),
+      "expired-callback": () => (jeton = ""), "error-callback": () => (jeton = "") });
+  };
+  if (window.turnstile) afficher();
+  else {
+    window.surTurnstile = afficher;
+    const s = document.createElement("script");
+    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=surTurnstile";
+    s.async = true;
+    s.onerror = () => (zone.innerHTML = `<p class="msg-ko">La vérification anti-robot ne se charge pas (bloqueur de contenu ?).</p>`);
+    document.head.appendChild(s);
+  }
+  return { jeton: () => jeton, recommencer: () => { jeton = ""; if (window.turnstile && id != null) turnstile.reset(id); } };
 }
 
 function pageGererCompte() {
@@ -417,8 +478,9 @@ function pageGererCompte() {
     <h2>Changer de mot de passe</h2>
     <form class="formulaire-compte" id="form-mdp">
       <input type="text" name="username" autocomplete="username" value="${echapper(s.pseudo)}" hidden>
-      <label class="champ-nom"><span>Nouveau mot de passe</span>
-        <input id="nouveau-mdp" type="password" autocomplete="new-password" required minlength="${EnLigne.MDP_MIN}"></label>
+      <label class="champ-nom"><span id="lib-nouveau-mdp">Nouveau mot de passe</span>
+        <span class="champ-mdp"><input id="nouveau-mdp" aria-labelledby="lib-nouveau-mdp" type="password" autocomplete="new-password" required minlength="${EnLigne.MDP_MIN}">
+          <button type="button" class="btn-voir-mdp">Afficher<span class="visuellement-cache"> le mot de passe</span></button></span></label>
       <div class="hero-actions"><button class="btn" type="submit">Changer le mot de passe</button></div>
       <p id="msg-mdp" role="status"></p>
     </form>
@@ -426,6 +488,7 @@ function pageGererCompte() {
     <p class="petit">Efface votre compte, votre progression en ligne et vos amitiés. Votre progression reste sur cet appareil.</p>
     <button class="btn btn-second" id="supprimer-compte">Supprimer mon compte en ligne</button>
     <p id="msg-suppr" class="msg-ko" role="alert"></p>`;
+  brancherVoirMdp(document.getElementById("form-mdp"));
   document.getElementById("form-mdp").onsubmit = async ev => {
     ev.preventDefault();
     const msg = document.getElementById("msg-mdp");

@@ -403,6 +403,8 @@ const Sauvegarde = {
   /** Faut-il rappeler de sauvegarder ? (des signes travaillés, et pas de sauvegarde depuis 14 jours) */
   conseillee() {
     if (Object.keys(Progression.lire().cartes).length < 10) return false;
+    // compte en ligne : la progression y est déjà enregistrée
+    if (typeof EnLigne !== "undefined" && EnLigne.connecte()) return false;
     const d = this.derniereDate();
     return !d || Date.now() - new Date(d).getTime() > 14 * 864e5;
   },

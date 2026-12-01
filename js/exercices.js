@@ -1,6 +1,6 @@
 // Page « S'entraîner » : exercices variés, records et défi du jour.
 //
-//  - Sprint vrai ou faux (60 s)       - Jeu des paires (vidéo ↔ mot)
+//  - Sprint vrai ou faux (minuté ou non) - Jeu des paires (vidéo ↔ mot)
 //  - Écrire le mot                     - Épeler avec les doigts (+ « Épeler mon prénom »)
 //  - Comprendre une phrase             - Construire une phrase (ordre de la LSF)
 //  - Défi du jour : 10 questions variées, les mêmes toute la journée
@@ -9,7 +9,7 @@
 // htmlVideo…) qu'à l'intérieur de fonctions, appelées une fois toute la page chargée.
 
 const EXERCICES = [
-  { id: "sprint", nom: "Sprint vrai ou faux", icone: "chrono", desc: "60 secondes : la vidéo montre-t-elle bien ce mot ? Répondez le plus vite possible.", record: v => `${v} bonne${v > 1 ? "s" : ""} réponse${v > 1 ? "s" : ""}` },
+  { id: "sprint", nom: "Sprint vrai ou faux", icone: "chrono", desc: "La vidéo montre-t-elle bien ce mot ? En 30 s, 60 s, 2 min ou sans limite de temps.", record: v => `${v} bonne${v > 1 ? "s" : ""} réponse${v > 1 ? "s" : ""}` },
   { id: "paires", nom: "Jeu des paires", icone: "paires", desc: "Retournez les cartes et associez chaque vidéo à son mot, en un minimum de coups.", record: v => `${v} coups` },
   { id: "ecrire", nom: "Écrire le mot", icone: "crayon", desc: "Regardez le signe et tapez le mot. Le plus efficace pour retenir durablement.", record: v => `${v} / 10` },
   { id: "epeler", nom: "Épeler avec les doigts", icone: "alphabet", desc: "Retrouvez, dans l'ordre, les lettres de l'alphabet dactylologique qui forment un mot.", record: v => `${v} / 5 sans faute`, sansFiltre: true },
@@ -531,20 +531,36 @@ function exoDefi() {
   });
 }
 
-/** Sprint : 60 secondes de vrai ou faux, réponses au clavier possibles (← faux, → vrai). */
+/**
+ * Sprint : vrai ou faux le plus vite possible. Durée au choix (30 s, 60 s, 2 min ou sans
+ * limite : WCAG 2.2.1, chacun doit pouvoir enlever la limite de temps), avec une pause.
+ * Réponses au clavier possibles (← faux, → vrai). Le record se compte sur 60 s.
+ */
+const DUREES_SPRINT = [[30, "30 s"], [60, "60 s"], [120, "2 min"], [0, "Sans limite"]];
+const nomDureeSprint = d => (DUREES_SPRINT.find(x => x[0] === d) || [0, `${d} s`])[1];
+
 function exoSprint(filtre) {
   const pool = signesPour(filtre);
-  const DUREE = 60;
+  let choisie = +Reglages.lire().sprint;
+  if (!DUREES_SPRINT.some(d => d[0] === choisie)) choisie = 60;
   app.innerHTML = `
     <div class="quiz-tete"><a class="quitter" href="#/entrainement" aria-label="Quitter l'exercice">×</a><span class="surtitre">S'entraîner · Sprint vrai ou faux</span></div>
     <div class="depart">
       <h1>Sprint vrai ou faux</h1>
-      <p class="hero-sous">Une vidéo, un mot : est-ce le bon signe ? Vous avez <strong>${DUREE} secondes</strong> pour répondre au plus grand nombre.
-        Au clavier : <kbd>←</kbd> faux, <kbd>→</kbd> vrai.</p>
-      <p class="petit">Signes : ${echapper(nomFiltre(filtre))}${Records.meilleur("sprint") != null ? ` · Record : ${exercice("sprint").record(Records.meilleur("sprint"))}` : ""}</p>
+      <p class="hero-sous">Une vidéo, un mot : est-ce le bon signe ? Répondez au plus grand nombre dans le temps choisi,
+        ou prenez votre temps avec « Sans limite ». Au clavier : <kbd>←</kbd> faux, <kbd>→</kbd> vrai.</p>
+      <fieldset class="choix-duree">
+        <legend>Durée</legend>
+        ${DUREES_SPRINT.map(([s, nom]) => `<label><input type="radio" name="duree" value="${s}" ${s === choisie ? "checked" : ""}><span>${nom}</span></label>`).join("")}
+      </fieldset>
+      <p class="petit">Signes : ${echapper(nomFiltre(filtre))}${Records.meilleur("sprint") != null ? ` · Record sur 60 s : ${exercice("sprint").record(Records.meilleur("sprint"))}` : " · Le record se compte sur 60 s"}</p>
       <button class="btn" id="partir">C'est parti !</button>
     </div>`;
-  document.getElementById("partir").onclick = () => sprint(pool, DUREE, filtre);
+  document.getElementById("partir").onclick = () => {
+    const d = +app.querySelector('[name="duree"]:checked').value;
+    Reglages.changer("sprint", d);
+    sprint(pool, d, filtre);
+  };
   document.getElementById("partir").focus();
 }
 
@@ -558,9 +574,14 @@ function sprint(pool, duree, filtre) {
   app.innerHTML = `
     <div class="quiz-tete">
       <a class="quitter" href="#/entrainement" aria-label="Quitter l'exercice">×</a>
-      <div class="progression-quiz chrono"><span id="chrono-barre" style="width:100%"></span></div>
-      <span class="quiz-compte" id="chrono-texte">${duree} s</span>
+      ${duree ? `
+        <div class="progression-quiz chrono" aria-hidden="true"><span id="chrono-barre" style="width:100%"></span></div>
+        <span class="quiz-compte" id="chrono-texte" role="timer" aria-label="Temps restant">${duree} s</span>
+        <button class="btn btn-second btn-petit" id="sprint-pause">Pause</button>`
+      : `<span class="quiz-compte" id="sprint-vus">0 question</span>
+        <button class="btn btn-second btn-petit" id="sprint-fin">Terminer</button>`}
     </div>
+    <p class="visuellement-cache" id="sprint-annonce" aria-live="polite"></p>
     <div class="sprint">
       <div class="sprint-video" id="sprint-video"></div>
       <div class="sprint-cote">
@@ -571,6 +592,7 @@ function sprint(pool, duree, filtre) {
           <button class="btn-choix" data-r="vrai">Vrai <kbd aria-hidden="true">→</kbd></button>
         </div>
       </div>
+      <p class="sprint-pause-message" hidden>En pause. La vidéo et le mot reviennent quand vous reprenez.</p>
     </div>`;
   const zone = document.getElementById("sprint-video");
   let courant = tirer(), suivant = tirer();
@@ -588,27 +610,50 @@ function sprint(pool, duree, filtre) {
   vCourante.classList.add("actif"); vCourante.play().catch(() => {});
   const afficherMot = () => (document.getElementById("sprint-mot").textContent = courant.mot.mot);
   afficherMot();
+  const annoncer = t => (document.getElementById("sprint-annonce").textContent = t);
 
-  const fin = Date.now() + duree * 1000;
-  const barre = document.getElementById("chrono-barre"), texte = document.getElementById("chrono-texte");
-  const tic = setInterval(() => {
-    const reste = Math.max(0, fin - Date.now());
-    barre.style.width = `${(100 * reste) / (duree * 1000)}%`;
-    texte.textContent = `${Math.ceil(reste / 1000)} s`;
-    barre.parentElement.classList.toggle("urgent", reste < 10000);
-    if (!reste) terminer();
-  }, 100);
-  surNettoyage(() => clearInterval(tic));
+  // Chronomètre (sauf « sans limite ») : il s'arrête pendant la pause.
+  let reste = duree * 1000, dernier = Date.now(), enPause = false;
+  const annonces = new Set();
+  if (duree) {
+    const barre = document.getElementById("chrono-barre"), texte = document.getElementById("chrono-texte");
+    const tic = setInterval(() => {
+      const maintenant = Date.now();
+      if (!enPause) reste = Math.max(0, reste - (maintenant - dernier));
+      dernier = maintenant;
+      barre.style.width = `${(100 * reste) / (duree * 1000)}%`;
+      texte.textContent = `${Math.ceil(reste / 1000)} s`;
+      barre.parentElement.classList.toggle("urgent", reste < 10000);
+      // annonces vocales rares, pour ne pas couvrir les réponses
+      for (const s of [30, 10]) if (duree > s && reste <= s * 1000 && !annonces.has(s)) { annonces.add(s); annoncer(`Plus que ${s} secondes.`); }
+      if (!reste) terminer();
+    }, 100);
+    surNettoyage(() => clearInterval(tic));
+    const bPause = document.getElementById("sprint-pause");
+    bPause.onclick = () => {
+      enPause = !enPause;
+      const sprintEl = app.querySelector(".sprint");
+      sprintEl.classList.toggle("en-pause", enPause);
+      sprintEl.querySelector(".sprint-pause-message").hidden = !enPause;
+      sprintEl.querySelectorAll("[data-r]").forEach(b => (b.disabled = enPause));
+      if (enPause) vCourante.pause(); else vCourante.play().catch(() => {});
+      bPause.textContent = enPause ? "Reprendre" : "Pause";
+      annoncer(enPause ? "Pause : le temps est arrêté." : "C'est reparti.");
+    };
+  } else {
+    document.getElementById("sprint-fin").onclick = () => terminer();
+  }
 
   let fini = false, verrou = false;
   const repondre = async dit => {
-    if (fini || verrou) return;
+    if (fini || verrou || enPause) return;
     verrou = true;
     const juste = dit === courant.vrai;
     vus++;
     if (juste) score++; else erreurs.push(courant.e);
     if (courant.vrai) Progression.repondre(courant.e.k, juste); else Progression.activite();
     document.getElementById("sprint-score").textContent = score;
+    if (!duree) document.getElementById("sprint-vus").textContent = `${vus} question${vus > 1 ? "s" : ""}`;
     const sprintEl = app.querySelector(".sprint");
     sprintEl.classList.remove("eclair-ok", "eclair-ko"); void sprintEl.offsetWidth;
     sprintEl.classList.add(juste ? "eclair-ok" : "eclair-ko");
@@ -621,9 +666,11 @@ function sprint(pool, duree, filtre) {
     verrou = false;
   };
   app.querySelectorAll("[data-r]").forEach(b => (b.onclick = () => repondre(b.dataset.r === "vrai")));
+  // flèches seulement : pas de raccourci d'une seule lettre (WCAG 2.1.4)
   const clavier = ev => {
-    if (ev.key === "ArrowRight" || ev.key.toLowerCase() === "v") { ev.preventDefault(); repondre(true); }
-    if (ev.key === "ArrowLeft" || ev.key.toLowerCase() === "f") { ev.preventDefault(); repondre(false); }
+    if (ev.target.closest?.("input, textarea, select")) return;
+    if (ev.key === "ArrowRight") { ev.preventDefault(); repondre(true); }
+    if (ev.key === "ArrowLeft") { ev.preventDefault(); repondre(false); }
   };
   document.addEventListener("keydown", clavier);
   surNettoyage(() => document.removeEventListener("keydown", clavier));
@@ -633,9 +680,11 @@ function sprint(pool, duree, filtre) {
     fini = true;
     arreterExercice();
     majCompteurs();
-    finExo({ titre: "Sprint vrai ou faux", score, total: 0, recordId: "sprint", aRevoir: erreurs, rejouer: () => exoSprint(filtre),
-      bravo: score >= 20 ? "Impressionnant !" : score >= 10 ? "Bien joué !" : "Continuez, ça vient !" });
-    app.querySelector(".score-carte .petit").insertAdjacentHTML("afterbegin", `${vus} question(s) en ${duree} s. `);
+    finExo({ titre: "Sprint vrai ou faux", score, total: duree ? 0 : vus, recordId: duree === 60 ? "sprint" : null, aRevoir: erreurs,
+      rejouer: () => exoSprint(filtre),
+      bravo: !duree ? undefined : score >= 20 * duree / 60 ? "Impressionnant !" : score >= 10 * duree / 60 ? "Bien joué !" : "Continuez, ça vient !" });
+    app.querySelector(".score-carte .petit").insertAdjacentHTML("afterbegin",
+      duree ? `${vus} question(s) en ${nomDureeSprint(duree)}${duree !== 60 ? " (le record se compte sur 60 s)" : ""}. ` : `${vus} question(s), sans limite de temps. `);
   }
 }
 

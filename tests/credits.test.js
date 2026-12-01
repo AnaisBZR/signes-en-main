@@ -23,13 +23,30 @@ test("la page Crédits compte toutes les vidéos, sans perdre d'auteur", () => {
   assert.equal(site.nomAuteur("Original video: Jauvert LauraVideo editing: Edouard-lopez"), "Laura Jauvert");
 });
 
-test("le site publié n'utilise que des fichiers de index.html, css/ et js/", () => {
-  // .github/workflows/publier.yml ne publie que ces dossiers : un lien vers ailleurs serait cassé en ligne
+test("le site publié n'utilise que des fichiers publiés par le workflow", () => {
+  // .github/workflows/publier.yml ne copie que certains fichiers et dossiers : un lien vers ailleurs serait cassé en ligne
+  const yml = fs.readFileSync(path.join(RACINE, ".github/workflows/publier.yml"), "utf8");
+  const publies = yml.match(/cp -r (.+) _site\//)[1].trim().split(/\s+/);
+  const estPublie = u => publies.some(p => u === p || u.startsWith(p + "/"));
   const html = fs.readFileSync(path.join(RACINE, "index.html"), "utf8");
   const locaux = [...html.matchAll(/(?:src|href)="([^"#:]+?)(?:\?[^"]*)?"/g)].map(m => m[1]).filter(u => !u.startsWith("data:"));
-  for (const u of locaux) {
+  // fichiers gardés pour le hors-ligne par le service worker
+  const sw = fs.readFileSync(path.join(RACINE, "sw.js"), "utf8");
+  const horsLigne = JSON.parse(sw.match(/const FICHIERS = (\[[^\]]*\]);/)[1]).map(u => u.split("?")[0]);
+  assert.ok(horsLigne.length > 10, "sw.js a bien sa liste (scripts/versionner.py)");
+  for (const u of [...locaux, ...horsLigne, "sw.js"]) {
     if (u === "studio/") continue; // lien affiché seulement en local
-    assert.match(u, /^(css|js)\//, `index.html utilise « ${u} », qui ne sera pas publié`);
+    assert.ok(estPublie(u), `« ${u} » est utilisé mais ne sera pas publié`);
     assert.ok(fs.existsSync(path.join(RACINE, u)), `${u} n'existe pas`);
   }
+  // la liste du service worker suit les versions de index.html
+  for (const m of html.matchAll(/(?:src|href)="((?:css|js)\/[^"]+\?v=[^"]+)"/g)) assert.ok(sw.includes(`"${m[1]}"`), `${m[1]} manque dans sw.js : lancer scripts/versionner.py`);
+});
+
+test("chaque script de js/ est chargé par index.html, une seule fois", () => {
+  const html = fs.readFileSync(path.join(RACINE, "index.html"), "utf8");
+  const charges = [...html.matchAll(/<script src="(js\/[^"?]+)(?:\?v=[0-9a-f]+)?"><\/script>/g)].map(m => m[1]);
+  const fichiers = fs.readdirSync(path.join(RACINE, "js")).filter(f => f.endsWith(".js")).map(f => "js/" + f);
+  assert.deepEqual([...charges].sort(), fichiers.sort());
+  assert.ok(charges.indexOf("js/app.js") === charges.length - 1, "app.js en dernier");
 });

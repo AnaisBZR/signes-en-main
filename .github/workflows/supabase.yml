@@ -1,0 +1,79 @@
+# Entretien de la base Supabase (comptes en ligne et amis), deux fois par semaine.
+#
+# 1. Garder le projet éveillé : sur l'offre gratuite, Supabase met en pause un projet resté
+#    7 jours sans activité. Une petite requête (« ce pseudo est-il libre ? ») suffit.
+#    Elle utilise la clé publique, déjà présente dans le site.
+#
+# 2. Sauvegarde chiffrée (facultative) : l'offre gratuite n'a pas de sauvegarde automatique.
+#    Elle ne se fait que si deux secrets existent dans GitHub (Settings > Secrets and
+#    variables > Actions) :
+#      SUPABASE_DB_URL     adresse de connexion à la base (Supabase > Connect > « Session pooler »),
+#                          avec le mot de passe de la base ;
+#      SAUVEGARDE_PHRASE   une longue phrase de passe, gardée aussi ailleurs : sans elle, la
+#                          sauvegarde ne peut pas être ouverte.
+#    Le fichier chiffré se télécharge depuis l'onglet Actions (gardé 30 jours).
+#    Pour l'ouvrir :  gpg --decrypt supabase-AAAA-MM-JJ.tar.gz.gpg > sauvegarde.tar.gz
+#
+# Attention : GitHub suspend les tâches programmées d'un dépôt sans aucun commit pendant
+# 60 jours. Il suffit alors de la relancer à la main (Actions > Entretien Supabase > Run workflow).
+name: Entretien Supabase
+
+on:
+  schedule:
+    - cron: "17 5 * * 1,4" # lundi et jeudi, 5 h 17 (UTC)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  entretien:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Garder le projet éveillé
+        env:
+          URL: https://mjslicisogujmwyphuxo.supabase.co
+          CLE: sb_publishable_GwuefTn4OQHVrt823VM91Q_RCWJGnQq
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$URL/rest/v1/rpc/pseudo_libre" \
+            -H "apikey: $CLE" -H "Content-Type: application/json" -d '{"p":"verification"}')
+          echo "Réponse de Supabase : $code"
+          test "$code" = "200"
+
+      - name: Sauvegarde présente ?
+        id: verif
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PHRASE: ${{ secrets.SAUVEGARDE_PHRASE }}
+        run: |
+          if [ -n "$DB" ] && [ -n "$PHRASE" ]; then echo "active=oui" >> "$GITHUB_OUTPUT";
+          else echo "Pas de sauvegarde : les secrets SUPABASE_DB_URL et SAUVEGARDE_PHRASE ne sont pas définis."; fi
+
+      - uses: supabase/setup-cli@v1
+        if: steps.verif.outputs.active == 'oui'
+        with:
+          version: latest
+
+      - name: Sauvegarder et chiffrer
+        if: steps.verif.outputs.active == 'oui'
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PHRASE: ${{ secrets.SAUVEGARDE_PHRASE }}
+        run: |
+          set -euo pipefail
+          mkdir sauvegarde
+          supabase db dump --db-url "$DB" -f sauvegarde/roles.sql --role-only
+          supabase db dump --db-url "$DB" -f sauvegarde/schema.sql
+          supabase db dump --db-url "$DB" -f sauvegarde/donnees.sql --use-copy --data-only
+          nom="supabase-$(date -u +%F).tar.gz"
+          tar -czf "$nom" sauvegarde
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PHRASE" --symmetric --cipher-algo AES256 -o "$nom.gpg" "$nom"
+          rm -rf sauvegarde "$nom"
+          echo "NOM=$nom.gpg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.verif.outputs.active == 'oui'
+        with:
+          name: ${{ env.NOM }}
+          path: ${{ env.NOM }}
+          retention-days: 30

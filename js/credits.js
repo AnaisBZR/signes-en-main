@@ -100,7 +100,8 @@ function pageCredits() {
       <ul class="liste-sources">
         <li>Polices de caractères : <a href="https://fonts.google.com/specimen/Fraunces" target="_blank" rel="noopener">Fraunces</a>
           (Undercase Type) pour les titres et <a href="https://fonts.google.com/specimen/Inter" target="_blank" rel="noopener">Inter</a>
-          (Rasmus Andersson) pour le texte, licence <a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL Open Font License</a>.</li>
+          (Rasmus Andersson) pour le texte, licence <a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL Open Font License</a>,
+          hébergées sur ce site (aucun appel à Google Fonts).</li>
         <li>Descriptions « Comment faire le signe » : produites automatiquement par analyse des vidéos, puis relues
           (celles marquées « ✓ Vérifiée »).</li>
         <li>Textes, leçons, exercices, icônes et personnages des profils : écrits et dessinés pour ce site.</li>

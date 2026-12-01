@@ -181,7 +181,7 @@ function pageAccueil() {
     ${Sauvegarde.conseillee() ? `
       <a class="rappel-sauvegarde" href="#/progression/sauvegarde">
         <strong>Pensez à sauvegarder votre progression</strong>
-        <span class="petit">Elle n'est enregistrée que dans ce navigateur. Une sauvegarde prend deux secondes →</span>
+        <span class="petit">Elle n'est enregistrée que dans ce navigateur, qui peut l'effacer après quelques jours sans visite. Une sauvegarde prend deux secondes${EnLigne.disponible() ? " (ou créez un compte en ligne)" : ""} →</span>
       </a>` : ""}
     <section>
       <h2>Thèmes</h2>
@@ -790,6 +790,7 @@ function htmlSauvegarde() {
       <p>Votre progression est enregistrée <strong>dans ce navigateur uniquement</strong>. Si vous videz l'historique
         ou changez d'appareil, elle est perdue : gardez-en une sauvegarde.</p>
       <p class="petit ${Sauvegarde.conseillee() ? "a-faire" : ""}">Dernière sauvegarde : ${d ? `le ${dateFr(d)}` : "jamais"}.</p>
+      <p class="petit" id="etat-stockage" hidden></p>
       <div class="hero-actions">
         <button class="btn" id="exporter">Télécharger une sauvegarde</button>
         <button class="btn btn-second" id="importer">Restaurer une sauvegarde</button>
@@ -810,6 +811,7 @@ function brancherSauvegarde() {
   const zone = document.getElementById("choix-restauration");
   const message = (html, classe = "") => (zone.innerHTML = `<p class="message-sauvegarde ${classe}">${html}</p>`);
 
+  afficherEtatStockage();
   document.getElementById("exporter").onclick = () => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(Sauvegarde.creer(), null, 1)], { type: "application/json" }));
     const a = Object.assign(document.createElement("a"), { href: url, download: Sauvegarde.nomFichier() });
@@ -872,6 +874,35 @@ function brancherSauvegarde() {
   };
 }
 
+// ---------------------------------------------------------------------
+// Stockage protégé : certains navigateurs (Safari surtout) effacent les données d'un site
+// qu'on n'a pas ouvert depuis 7 jours. Un stockage « persistant » est protégé de ce ménage.
+// ---------------------------------------------------------------------
+const Stockage = {
+  possible: () => !!navigator.storage?.persist,
+  async protege() { try { return !!(await navigator.storage.persisted()); } catch { return false; } },
+  async demander() { try { return !!(await navigator.storage.persist()); } catch { return false; } },
+  /** Site installé (écran d'accueil) : la demande est accordée sans question, on la fait d'office. */
+  installe: () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true
+};
+
+async function afficherEtatStockage() {
+  const zone = document.getElementById("etat-stockage");
+  if (!zone || !Stockage.possible()) return;
+  const ok = await Stockage.protege();
+  zone.hidden = false;
+  zone.innerHTML = ok
+    ? "Stockage protégé : ce navigateur ne videra pas votre progression de lui-même."
+    : `Ce navigateur peut effacer votre progression si vous ne venez pas pendant quelques jours (Safari le fait au bout de 7 jours).
+       <button class="lien-bouton" id="proteger">Demander à le protéger</button>`;
+  const b = document.getElementById("proteger");
+  if (b) b.onclick = async () => {
+    if (await Stockage.demander()) return afficherEtatStockage();
+    zone.textContent = "Le navigateur n'a pas accepté pour l'instant. Pour ne rien perdre : ajoutez le site à l'écran d'accueil, "
+      + (EnLigne.disponible() ? "créez un compte en ligne, " : "") + "ou téléchargez une sauvegarde de temps en temps.";
+  };
+}
+
 function page404() {
   app.innerHTML = `<h1>Page introuvable</h1><a class="btn" href="#/">Retour à l'accueil</a>`;
 }
@@ -930,6 +961,8 @@ function afficherPage(page, p1, p2) {
     case "entrainement": return pageEntrainement(p1, p2);
     case "comprendre": return pageComprendre(p1);
     case "credits": return pageCredits();
+    case "confidentialite": return pageConfidentialite();
+    case "accessibilite": return pageAccessibilite();
     default: return page404();
   }
 }
@@ -951,4 +984,21 @@ if (EnLigne.connecte()) {
 }
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && EnLigne.minuteur) EnLigne.envoyer(true).catch(() => {});
+});
+
+// Hors connexion : le service worker garde le site (sw.js). Pas sur un fichier ouvert en double-clic.
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+
+// Site installé : on protège son stockage d'office (aucune question n'est posée dans ce cas).
+if (Stockage.possible() && Stockage.installe()) Stockage.demander();
+
+// Le site ouvert dans un autre onglet a enregistré quelque chose : on se remet à jour,
+// sauf pendant un exercice (on ne l'interrompt pas, l'affichage suivra à la page d'après).
+window.addEventListener("storage", ev => {
+  if (ev.key && !ev.key.startsWith("lsf-")) return;
+  majCompteurs();
+  const page = (location.hash || "#/").split("/")[1] || "";
+  if (["", "compte", "progression", "lecons", "reviser", "amis"].includes(page)) route();
 });

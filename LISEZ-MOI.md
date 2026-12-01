@@ -38,7 +38,10 @@ Double-cliquez sur **« Vérifier le site.bat »**. Il :
 3. propose de vérifier que les 881 vidéos et photos sont toujours en ligne
    (`scripts/verifier_videos.py`, rapport dans `data/verification-videos.txt`).
 
-Pour tester toutes les pages dans le navigateur (environ 900 pages, et un quiz complet par
+Après avoir ajouté des vidéos, lancez `python scripts/transcodages.py` : il repère les
+versions allégées (480p) préparées par Wikimedia Commons et les écrit dans `js/transcodages.js`.
+
+Pour tester toutes les pages dans le navigateur (environ 950 pages, et un quiz complet par
 thème) : site ouvert, allez sur http://127.0.0.1:8766/tests/navigateur.html.
 
 ## Mise en ligne (GitHub Pages)
@@ -46,8 +49,8 @@ thème) : site ouvert, allez sur http://127.0.0.1:8766/tests/navigateur.html.
 **Le site en ligne : https://anaisbzr.github.io/signes-en-main/** (dépôt : https://github.com/AnaisBZR/signes-en-main)
 
 Le site est publié automatiquement par GitHub à chaque `git push` sur la branche `main`
-(`.github/workflows/publier.yml`) : les tests passent d'abord, puis seuls `index.html`, `css/`
-et `js/` sont mis en ligne. Si un test échoue, l'ancienne version reste en ligne ; le détail
+(`.github/workflows/publier.yml`) : les tests passent d'abord, puis seuls `index.html`, `css/`,
+`js/`, `fonts/`, `img/`, `sw.js` et `manifest.webmanifest` sont mis en ligne. Si un test échoue, l'ancienne version reste en ligne ; le détail
 est dans l'onglet « Actions » du dépôt sur GitHub.
 
 Pour publier une modification : `git add -A`, `git commit -m "…"`, puis `git push`.
@@ -69,6 +72,10 @@ Le dossier `reel2toon/` (projet séparé, plus de 2 Go) n'est pas suivi.
 | Dossier | Contenu |
 |---|---|
 | `index.html`, `css/`, `js/` | le site |
+| `fonts/`, `img/` | polices (Fraunces, Inter, licence OFL) et icônes de l'application |
+| `sw.js`, `manifest.webmanifest` | fonctionnement hors ligne et installation sur l'écran d'accueil (liste des fichiers tenue par `scripts/versionner.py`) |
+| `js/transcodages.js` | vidéos qui ont une version allégée sur Commons, généré par `scripts/transcodages.py` |
+| `supabase/` | base des comptes en ligne et mode d'emploi (`supabase/LISEZ-MOI.md`) |
 | `js/dictionnaire.js`, `js/alphabet.js` | données générées par `scripts/construire_dictionnaire.py` (ne pas modifier à la main) |
 | `js/descriptions.js` | descriptions automatiques des signes, générées par `outils/descriptions.html` puis `scripts/construire_descriptions.py` |
 | `outils/relecture.html`, `data/relecture-descriptions.json` | outil de relecture des descriptions, et ses corrections |

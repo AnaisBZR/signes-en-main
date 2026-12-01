@@ -42,8 +42,40 @@ def versionner(page):
     return manquants
 
 
+SW = RACINE / "sw.js"
+FIXES = ["manifest.webmanifest"]                      # fichiers non versionnés gardés pour le hors-ligne
+DOSSIERS_FIXES = ["fonts", "img"]                     # polices et icônes
+VERSIONNES = re.compile(r'(?:src|href)="((?:css|js)/[^"]+\?v=[^"]+)"')
+
+
+def versionner_sw():
+    """Écrit dans sw.js la liste des fichiers à garder pour le hors-ligne, et une VERSION
+    qui change dès qu'un de ces fichiers change (le navigateur installe alors le nouveau
+    service worker et jette l'ancien cache)."""
+    if not SW.exists():
+        return
+    fichiers = VERSIONNES.findall((RACINE / "index.html").read_text(encoding="utf-8"))
+    fichiers += FIXES
+    for d in DOSSIERS_FIXES:
+        fichiers += sorted(f"{d}/{f.name}" for f in (RACINE / d).glob("*") if f.suffix in (".woff2", ".png", ".svg"))
+    h = hashlib.sha256()
+    for f in ["index.html"] + fichiers:
+        h.update(f.encode())
+        h.update((RACINE / f.split("?")[0]).read_bytes())
+    texte = SW.read_text(encoding="utf-8")
+    nouveau = re.sub(r'const VERSION = "[^"]*";', f'const VERSION = "{h.hexdigest()[:8]}";', texte, count=1)
+    liste = ",\n  ".join(f'"{f}"' for f in fichiers)
+    nouveau = re.sub(r"const FICHIERS = \[[^\]]*\];", lambda m: f"const FICHIERS = [\n  {liste}\n];", nouveau, count=1)
+    if nouveau != texte:
+        SW.write_text(nouveau, encoding="utf-8", newline="")
+        print("sw.js : liste hors-ligne mise à jour")
+    else:
+        print("sw.js : déjà à jour")
+
+
 if __name__ == "__main__":
     manquants = [f for p in PAGES for f in versionner(p)]
+    versionner_sw()
     for f in manquants:
         print(f"  ✗ fichier introuvable : {f}")
     sys.exit(1 if manquants else 0)
