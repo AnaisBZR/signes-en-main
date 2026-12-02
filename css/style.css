@@ -277,9 +277,8 @@ html.gaucher .lettre img, html.gaucher .lettre-grande img, html.gaucher .zoom-ca
 .btn-gaucher.btn::before { left: 18px; }
 .btn-gaucher[aria-pressed="true"]:not(.btn) { background: var(--accent-pale); color: var(--accent-texte); }
 .btn-gaucher[aria-pressed="true"]::before { background: currentColor; box-shadow: inset 0 0 0 2px var(--surface); }
-.video-lecture { display: none; align-items: center; gap: 10px; flex: 1 1 100%; }
-html.gaucher .video-lecture { display: flex; }
-html.gaucher .video-lsf video { cursor: pointer; }
+.video-lecture { display: flex; align-items: center; gap: 10px; flex: 1 1 100%; }
+.video-lsf video { cursor: pointer; }
 .video-lecture .lire {
   width: 36px; height: 36px; flex: none; border: none; border-radius: 50%; background: var(--accent); color: #fff;
   font-size: .8rem; cursor: pointer;
@@ -951,3 +950,120 @@ html { scroll-padding-top: 90px; }
 
 /* Cibles d'au moins 24 px de haut pour les liens isolés (WCAG 2.5.8) */
 .retour, .nav-signes a, .stat .petit a { display: inline-block; padding-block: 3px; min-height: 24px; }
+
+/* ---------------------------------------------------------------------
+   Vague 2 : lecteur d'étude, retour explicatif, fin de séance, cartes, Mes signes, série
+   --------------------------------------------------------------------- */
+/* Lecteur d'étude : commandes sous la vidéo, jamais par-dessus */
+.video-lsf video:focus-visible { outline: 3px solid var(--accent-texte); outline-offset: 3px; }
+.video-outils { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 100%; }
+.video-images button { min-width: 36px; }
+.btn-outil { border: none; background: var(--fond); color: var(--doux); border-radius: 12px; padding: 8px 12px; cursor: pointer;
+  font: inherit; font-size: .8rem; font-weight: 600; min-height: 32px; }
+.btn-outil[aria-pressed="true"] { background: var(--accent-pale); color: var(--accent-texte); box-shadow: inset 0 0 0 1px var(--accent-texte); }
+.btn-outil:hover, .btn-gaucher:not(.btn):hover { color: var(--texte); }
+.video-plus { flex: 1 1 100%; font-size: .88rem; }
+.video-plus summary { cursor: pointer; font-weight: 600; color: var(--accent-texte); min-height: 24px; padding: 2px 0; }
+.video-plus .hero-actions { margin: 8px 0; gap: 8px; }
+.video-plus .btn-petit { padding: 6px 12px; }
+.video-plus p { margin: 6px 0; }
+
+/* Bandeau de réponse : symbole en plus de la couleur et du texte */
+.symbole-retour { font-weight: 800; }
+.symbole-retour.ok { color: var(--ok-texte); }
+.symbole-retour.ko { color: var(--ko-texte); }
+
+/* Retour explicatif : les deux signes côte à côte */
+.comparaison { background: var(--surface); border-radius: var(--rayon); box-shadow: var(--ombre); padding: 16px 18px; margin: 18px 0; }
+.comparaison h2 { font-size: 1.15rem; margin: 0 0 12px; }
+.comparaison-videos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.comparaison figure { margin: 0; }
+.comparaison video { display: block; width: 100%; border-radius: 8px; background: var(--fond-2); }
+.comparaison figcaption { margin-top: 6px; }
+.comparaison figcaption .petit { display: block; }
+.differences { margin: 8px 0 0; display: grid; gap: 8px; }
+.differences div { background: var(--fond); border-radius: 10px; padding: 8px 12px; }
+.differences dt { font-weight: 700; font-size: .85rem; color: var(--doux); }
+.differences dd { margin: 2px 0 0; }
+
+/* Fin de séance : anneau, bilan, vignettes */
+.score-carte.avec-anneau { padding: 18px 36px; }
+.anneau-score { position: relative; width: 150px; height: 150px; margin: 0 auto; }
+.anneau { width: 100%; height: 100%; transform: rotate(-90deg); }
+.anneau circle { fill: none; stroke-width: 10; }
+.anneau-fond { stroke: var(--fond-2); }
+.anneau-plein { stroke: var(--accent); stroke-linecap: round; animation: remplir-anneau 350ms ease-out; }
+@keyframes remplir-anneau { from { stroke-dashoffset: var(--vide); } }
+.anneau-score .score { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 2.6rem; }
+.anneau-score .score span { font-size: 1.1rem; color: var(--doux); }
+.bilan-seance { max-width: 760px; margin: 8px auto 20px; }
+.bilan-chiffre { font-family: var(--titre); font-size: 1.5rem; margin: 0 0 4px; }
+.bilan-chiffre strong { font-size: 2.4rem; font-weight: 500; color: var(--accent-texte); }
+.bilan-chiffre .a-revoir-n { font-size: inherit; color: var(--ko-texte); }
+.vignettes { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.vignette { display: block; background: var(--surface); border-radius: 10px; box-shadow: var(--ombre); overflow: hidden;
+  text-decoration: none; color: var(--texte); font-weight: 600; font-size: .88rem; }
+.vignette img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; background: var(--fond-2); }
+html.gaucher .vignette img { transform: scaleX(-1); }
+.vignette span { display: block; padding: 6px 8px; }
+.vignette span span { display: inline; padding: 0; }
+.vignette-a-revoir { box-shadow: inset 0 0 0 2px var(--ko), var(--ombre); }
+.vignette-a-revoir .symbole-retour { color: var(--ko-texte); }
+.progression-quiz.reprise span { background: var(--chaud); }
+
+/* Réviser : deux façons, cartes à noter soi-même */
+.deux-facons { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; text-align: left; }
+.facon { display: block; background: var(--fond); border-radius: 12px; padding: 14px 16px; text-decoration: none; color: var(--texte);
+  box-shadow: inset 0 0 0 1px var(--bord); }
+.facon:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.facon strong { display: block; font-size: 1.05rem; color: var(--accent-texte); margin-bottom: 4px; }
+.carte-eval { max-width: 720px; }
+.mot-revele { font-family: var(--titre); font-size: 2rem; margin: 14px 0; }
+.mot-revele a { font-family: var(--police, inherit); font-size: .9rem; margin-left: 10px; }
+.notes { margin-top: 18px; }
+.notes p { margin: 0 0 10px; }
+.notes-boutons { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.btn-note { border: 2px solid var(--bord); background: var(--surface); border-radius: 12px; padding: 12px; cursor: pointer; font: inherit;
+  color: var(--texte); text-align: left; min-height: 64px; }
+.btn-note strong { display: block; font-size: 1rem; }
+.btn-note span { display: block; font-size: .8rem; color: var(--doux); margin-top: 2px; }
+.btn-note:hover { border-color: var(--accent); }
+.note-0 strong { color: var(--ko-texte); }
+.note-3 strong { color: var(--ok-texte); }
+
+/* Fiches : carnet, signes proches, signe difficile */
+.actions-fiche { margin: 14px 0; gap: 10px; }
+.actions-fiche .btn { margin: 0; }
+.btn-carnet[aria-pressed="true"] { background: var(--accent-pale); color: var(--accent-texte); }
+.signes-proches { margin: 16px 0; }
+.signes-proches .puces { margin-top: 8px; }
+.note-difficile { background: var(--fond); border-left: 4px solid var(--chaud); border-radius: 8px; padding: 10px 14px; font-size: .92rem; }
+.puce-difficile { outline: 2px dashed var(--chaud-texte); outline-offset: -2px; }
+.compte-titre { font-family: inherit; font-size: .9rem; font-weight: 600; color: var(--doux); background: var(--fond-2); border-radius: 10px; padding: 2px 9px; vertical-align: middle; }
+.vide { color: var(--tres-doux); }
+
+/* Série bienveillante */
+.carte-serie { background: var(--surface); border-radius: var(--rayon); box-shadow: var(--ombre); padding: 18px 20px; max-width: 760px; }
+.serie-chiffre { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 1.1rem; }
+.serie-chiffre strong { font-family: var(--titre); font-size: 2.2rem; font-weight: 500; }
+.serie-regles { padding-left: 20px; font-size: .92rem; color: var(--doux); }
+.serie-regles li { margin-bottom: 4px; }
+.reprise-serie { background: var(--fond); border-radius: 12px; padding: 12px 16px; margin: 10px 0; }
+.reprise-serie p { margin: 0 0 8px; }
+.paliers { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.palier { border: 1px dashed var(--doux); border-radius: 20px; padding: 4px 12px; font-size: .85rem; color: var(--doux); }
+.palier.atteint { border: 1px solid var(--accent-texte); background: var(--accent-pale); color: var(--accent-texte); font-weight: 700; }
+
+/* Qui signe ? */
+.qui-signe { max-width: 960px; }
+.qui-signe .credit-carte details { margin-top: 6px; }
+.qui-signe .credit-carte summary { cursor: pointer; font-weight: 600; color: var(--accent-texte); font-size: .9rem; min-height: 24px; }
+.qui-signe .credit-carte .puces { margin-top: 8px; max-height: 240px; overflow: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .anneau-plein { animation: none; }
+}
+@media (forced-colors: active) {
+  .btn-outil[aria-pressed="true"], .btn-carnet[aria-pressed="true"], .palier.atteint { outline: 2px solid Highlight; }
+  .vignette-a-revoir { outline: 2px solid Mark; }
+}

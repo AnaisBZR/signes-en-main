@@ -41,7 +41,7 @@ Double-cliquez sur **« Vérifier le site.bat »**. Il :
 Après avoir ajouté des vidéos, lancez `python scripts/transcodages.py` : il repère les
 versions allégées (480p) préparées par Wikimedia Commons et les écrit dans `js/transcodages.js`.
 
-Pour tester toutes les pages dans le navigateur (environ 950 pages, et un quiz complet par
+Pour tester toutes les pages dans le navigateur (environ 960 pages, et un quiz complet par
 thème) : site ouvert, allez sur http://127.0.0.1:8766/tests/navigateur.html.
 
 ## Mise en ligne (GitHub Pages)

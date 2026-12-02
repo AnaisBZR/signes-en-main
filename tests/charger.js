@@ -21,7 +21,7 @@ function fauxStockage() {
 /** Renvoie les objets globaux du site : LSF_DATA, Progression, Dico, ALPHABET, DESCRIPTIONS… */
 // (chaque appel recharge tout : chaque test part d'une progression vide)
 const CODE = FICHIERS.map(f => fs.readFileSync(path.join(RACINE, f), "utf8")).join("\n;\n")
-  + "\n;return { EnLigne, Profils, Avatar, Progression, Reglages, Sauvegarde, Records, Dico, directions, normaliserReponse, comparerReponse, distanceMots, aleaGraine, melangerAvec, motsEpelables, phrasesVoisines, EXERCICES, signesDesLecons, Signalements, CONFIG_SITE, LICENCES, auteursVideos, nomAuteur };";
+  + "\n;return { EnLigne, Profils, Avatar, Progression, Reglages, Sauvegarde, Records, Dico, directions, normaliserReponse, comparerReponse, distanceMots, aleaGraine, melangerAvec, motsEpelables, phrasesVoisines, EXERCICES, memeSens, distracteurs, reponsesAcceptees, differencesSignes, signesDesLecons, Signalements, CONFIG_SITE, LICENCES, auteursVideos, nomAuteur };";
 
 function chargerSite() {
   const contexte = { localStorage: fauxStockage() };

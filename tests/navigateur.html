@@ -61,7 +61,7 @@
         const pages = ["#/", "#/lecons", "#/alphabet", "#/alphabet/quiz", "#/alphabet/epeler", "#/dictionnaire",
           "#/dictionnaire/q=bonjour", "#/reviser", "#/progression", "#/quiz/tout",
           "#/entrainement", "#/entrainement/sprint/tout", "#/entrainement/paires/famille", "#/entrainement/ecrire/couleurs",
-          "#/entrainement/epeler", "#/entrainement/comprendre", "#/entrainement/construire", "#/entrainement/defi", "#/entrainement/prenom",
+          "#/entrainement/epeler", "#/entrainement/lire", "#/reviser/cartes", "#/quiz/revision", "#/quiz/difficiles", "#/quiz/carnet", "#/quiz/salutations", "#/mes-signes", "#/qui-signe", "#/entrainement/comprendre", "#/entrainement/construire", "#/entrainement/defi", "#/entrainement/prenom",
           "#/credits", "#/confidentialite", "#/accessibilite", "#/compte", "#/compte/nouveau", "#/compte/profils", "#/compte/personnage", "#/connexion", "#/connexion/inscription", "#/comprendre", "#/comprendre/vraie-langue", "#/comprendre/visage", "#/comprendre/questions", "#/comprendre/epeler-nom-signe", "#/comprendre/temps", "#/comprendre/negation", "#/comprendre/etre-articles", "#/comprendre/culture-sourde", "#/comprendre/pluriel", "#/comprendre/espace", "#/comprendre/histoire", "#/comprendre/nombres"];
         for (const p of pages) await verifier(p);
         ecrire(`Pages principales : ${pages.length} vérifiées`);
@@ -75,7 +75,9 @@
         // Un quiz complet par thème : on répond à chaque question (la première réponse proposée)
         for (const t of T) {
           const d = await verifier(`#/quiz/${t.id}`);
-          for (let i = 0; i < 30 && d.querySelector("#app [data-k]"); i++) {
+          for (let i = 0; i < 30 && (d.querySelector("#app [data-k]") || d.getElementById("reprise-non")); i++) {
+            // « Revoir les erreurs » : vérifié à la main ; ici on passe pour aller jusqu'au bilan
+            if (d.getElementById("reprise-non")) { d.getElementById("reprise-non").click(); await attendre(60); continue; }
             d.querySelector("#app [data-k]:not([disabled])")?.click();
             await attendre(30);
             const suite = d.getElementById("suivant");

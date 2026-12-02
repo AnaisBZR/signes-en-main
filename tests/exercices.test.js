@@ -14,7 +14,9 @@ test("une réponse tapée est comparée sans accents, majuscules ni ponctuation"
   assert.equal(c("sœur", "Soeur"), "exact");
   assert.equal(c("aujourd’hui", "Aujourd'hui"), "exact", "apostrophe typographique");
   assert.equal(c("je ne sais pas", "Je ne sais pas"), "exact");
-  assert.equal(c("week end", "Week-end"), "presque");
+  assert.equal(c("week end", "Week-end"), "exact", "espace ou trait d'union : c'est pareil");
+  assert.equal(c("l'école", "École"), "exact", "article ignoré");
+  assert.equal(c("la maison", "Maison"), "exact");
   assert.equal(c("bonjour", "Bonjour (salut)"), "exact", "les précisions entre parenthèses sont ignorées");
 });
 
@@ -27,6 +29,10 @@ test("une petite faute de frappe est acceptée, pas un autre mot", () => {
   assert.equal(c("ou", "Où ?"), "exact");
   assert.equal(c("oui", "Où ?"), "faux", "pas de tolérance sur les mots très courts");
   assert.equal(c("", "Chat"), "faux");
+  assert.equal(c("mère", "Maman"), "exact", "réponse acceptée : même sens");
+  assert.equal(c("fatiguee", "Fatigué"), "exact", "forme au féminin");
+  assert.equal(c("svp", "S'il vous plaît"), "exact");
+  assert.equal(c("papa", "Maman"), "faux");
 });
 
 test("distance entre deux mots", () => {
@@ -112,4 +118,16 @@ test("réinitialiser la progression efface aussi les records", () => {
   R.noter("sprint", 5);
   P.reinitialiser();
   assert.equal(R.meilleur("sprint"), null);
+});
+
+test("jamais un synonyme ni la même vidéo comme mauvaise réponse", () => {
+  const site = chargerSite();
+  const { memeSens, distracteurs } = site;
+  const v = url => [{ url }];
+  const maman = { k: "maman", mot: "Maman", videos: v("a") }, mere = { k: "mere", mot: "Mère", videos: v("b") };
+  const papa = { k: "papa", mot: "Papa", videos: v("c") }, double = { k: "x", mot: "Autre mot", videos: v("a") };
+  assert.equal(memeSens(maman, mere), true);
+  assert.equal(memeSens(maman, double), true, "même vidéo");
+  assert.equal(memeSens(maman, papa), false);
+  for (let i = 0; i < 20; i++) assert.deepEqual(distracteurs(maman, [maman, mere, papa, double]), [papa]);
 });

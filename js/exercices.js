@@ -13,6 +13,7 @@ const EXERCICES = [
   { id: "paires", nom: "Jeu des paires", icone: "paires", desc: "Retournez les cartes et associez chaque vidéo à son mot, en un minimum de coups.", record: v => `${v} coups` },
   { id: "ecrire", nom: "Écrire le mot", icone: "crayon", desc: "Regardez le signe et tapez le mot. Le plus efficace pour retenir durablement.", record: v => `${v} / 10` },
   { id: "epeler", nom: "Épeler avec les doigts", icone: "alphabet", desc: "Retrouvez, dans l'ordre, les lettres de l'alphabet dactylologique qui forment un mot.", record: v => `${v} / 5 sans faute`, sansFiltre: true },
+  { id: "lire", nom: "Lire l'alphabet épelé", icone: "alphabet", desc: "Un mot défile lettre par lettre, de plus en plus vite, ou à votre rythme : lisez-le.", record: v => `${v} / 8`, sansFiltre: true },
   { id: "comprendre", nom: "Comprendre une phrase", icone: "bulle", desc: "Plusieurs signes à la suite : que veut dire la phrase ?", record: v => `${v} / 8`, sansFiltre: true },
   { id: "construire", nom: "Construire une phrase", icone: "blocs", desc: "Remettez les signes dans l'ordre de la LSF : quand, où, qui, quoi.", record: v => `${v} / 8`, sansFiltre: true }
 ];
@@ -48,14 +49,52 @@ function distanceMots(a, b) {
   return d[b.length];
 }
 
-/** « exact », « presque » (une faute de frappe) ou « faux ». */
+/**
+ * Autres réponses acceptées pour un signe (clé : le mot écrit comme normaliserReponse le rend).
+ * Seulement des mots qui ont exactement le même sens que le signe montré : formes au féminin,
+ * abréviations, mots que le même signe traduit aussi. Jamais une simple idée proche.
+ */
+const AUTRES_REPONSES = {
+  "maman": ["mère"], "papa": ["père"],
+  "moi": ["je"], "toi": ["tu"],
+  "s'il vous plait": ["s'il te plaît", "svp", "stp"],
+  "fatigue": ["fatiguée"], "content": ["contente"], "fier": ["fière"], "gentil": ["gentille"],
+  "mechant": ["méchante"], "sourd": ["sourde"], "entendant": ["entendante"], "cousin": ["cousine"]
+};
+const reponsesAcceptees = mot => [mot, ...(AUTRES_REPONSES[normaliserReponse(mot)] || [])];
+
+/** Forme de comparaison : sans article au début, sans espaces ni traits d'union (« week end » = « week-end »). */
+const formeComparable = s => normaliserReponse(s)
+  .replace(/^(?:le|la|les|un|une|des|du|de la) /, "").replace(/^[ld]'/, "")
+  .replace(/[\s-]/g, "");
+
+/** « exact », « presque » (une faute de frappe) ou « faux ». attendu : un mot, ou la liste des réponses acceptées. */
 function comparerReponse(tape, attendu) {
-  const a = normaliserReponse(tape), b = normaliserReponse(attendu);
+  const a = formeComparable(tape);
   if (!a) return "faux";
-  if (a === b) return "exact";
-  const tolerance = b.length >= 8 ? 2 : b.length >= 4 ? 1 : 0;
-  return distanceMots(a, b) <= tolerance ? "presque" : "faux";
+  let verdict = "faux";
+  for (const m of Array.isArray(attendu) ? attendu : reponsesAcceptees(attendu)) {
+    const b = formeComparable(m);
+    if (a === b) return "exact";
+    const tolerance = b.length >= 8 ? 2 : b.length >= 4 ? 1 : 0;
+    if (distanceMots(a, b) <= tolerance) verdict = "presque";
+  }
+  return verdict;
 }
+
+/**
+ * Deux entrées qui veulent dire la même chose (réponses acceptées communes) ou qui montrent
+ * la même vidéo : l'une ne doit jamais servir de mauvaise réponse pour l'autre.
+ */
+function memeSens(x, y) {
+  if (x === y) return true;
+  const fx = new Set(reponsesAcceptees(x.mot).map(formeComparable));
+  if (reponsesAcceptees(y.mot).some(m => fx.has(formeComparable(m)))) return true;
+  const vx = new Set(x.videos.map(v => v.url));
+  return y.videos.some(v => vx.has(v.url));
+}
+/** n mauvaises réponses pour e, tirées dans pool (jamais un synonyme ni la même vidéo). */
+const distracteurs = (e, pool, n = 3) => melangerAvec(pool.filter(x => !memeSens(x, e)), Math.random).slice(0, n);
 
 /** Hasard « avec graine » : la même graine donne toujours la même suite (défi du jour). */
 function aleaGraine(texte) {
@@ -92,7 +131,7 @@ function arreterExercice() {
 // Numéro de la page affichée : change à chaque navigation (route), pour qu'un exercice
 // qu'on a quitté ne continue pas en arrière-plan.
 let pageCourante = 0;
-function quitterPage() { arreterExercice(); pageCourante++; }
+function quitterPage() { arreterExercice(); pageCourante++; enReprise = false; }
 const surNettoyage = f => nettoyagesExo.push(f);
 const attendreMs = ms => new Promise(r => { const t = setTimeout(r, ms); surNettoyage(() => clearTimeout(t)); });
 /** Une page d'exercice est encore affichée tant que son élément racine est dans la page. */
@@ -120,7 +159,7 @@ function pageEntrainement(exo, filtre) {
   if (filtre) filtreEntrainement = decodeURIComponent(filtre);
   const lancer = {
     sprint: exoSprint, paires: exoPaires, ecrire: exoEcrire, epeler: exoEpeler,
-    comprendre: exoComprendre, construire: exoConstruire, defi: exoDefi, prenom: exoPrenom
+    comprendre: exoComprendre, construire: exoConstruire, defi: exoDefi, prenom: exoPrenom, lire: exoLire
   }[exo];
   if (lancer) return lancer(filtreEntrainement);
   if (exo) return page404();
@@ -173,87 +212,188 @@ function pageEntrainement(exo, filtre) {
 // ---------------------------------------------------------------------
 // Briques communes
 // ---------------------------------------------------------------------
-function enteteExo(titre, n, total, retour = "#/entrainement") {
+function enteteExo(titre, n, total, retour = "#/entrainement", surtitre = "S'entraîner") {
   return `
     <div class="quiz-tete">
       <a class="quitter" href="${retour}" title="Quitter l'exercice" aria-label="Quitter l'exercice">×</a>
       <div class="progression-quiz"><span style="width:${(100 * n) / total}%"></span></div>
       <span class="quiz-compte">${Math.min(n + 1, total)} / ${total}</span>
     </div>
-    <span class="surtitre">S'entraîner · ${echapper(titre)}</span>`;
+    <span class="surtitre">${echapper(surtitre)} · ${echapper(titre)}</span>`;
 }
 
-/** Bandeau de réponse en bas de l'écran ; se résout quand on clique « Continuer ». */
+/** Bandeau de réponse en bas de l'écran ; se résout quand on clique « Continuer ».
+ *  Trois indices à la fois : la couleur, le symbole (✓ ou ✗) et le texte. */
 function bandeauReponse(juste, html, libelle = "Continuer") {
   return new Promise(ok => {
     const b = document.getElementById("retour-quiz");
     b.className = juste ? "ok" : "ko";
-    b.innerHTML = `<p class="${juste ? "msg-ok" : "msg-ko"}">${html}</p><button class="btn ${juste ? "btn-ok" : "btn-ko"}" id="suivant">${libelle}</button>`;
+    b.innerHTML = `<p class="${juste ? "msg-ok" : "msg-ko"}"><span class="symbole-retour" aria-hidden="true">${juste ? "✓" : "✗"}</span> ${html}</p><button class="btn ${juste ? "btn-ok" : "btn-ko"}" id="suivant">${libelle}</button>`;
     const s = document.getElementById("suivant");
     s.focus();
     s.onclick = () => ok();
   });
 }
 
-/** Écran de fin commun : score, record, et liste des signes à revoir. */
-function finExo({ titre, score, total, recordId, valeurRecord = score, rejouer, aRevoir = [], bravo }) {
+/** « demain », « dans 3 jours » ou « le 12 décembre ». */
+function quandFr(jour) {
+  const n = Math.round((new Date(jour + "T12:00:00") - new Date(Progression.jour() + "T12:00:00")) / 864e5);
+  return n <= 0 ? "aujourd'hui" : n === 1 ? "demain" : n <= 30 ? `dans ${n} jours`
+    : `le ${new Date(jour + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`;
+}
+
+/** Petite image fixe d'une vidéo de Commons (Commons la fabrique : on ne télécharge pas la vidéo). */
+function vignetteVideo(v) {
+  const m = v.url.match(/^(https:\/\/upload\.wikimedia\.org\/wikipedia\/commons)\/(\w\/\w\w\/([^/?#]+))$/);
+  return m ? `${m[1]}/thumb/${m[2]}/250px--${m[3]}.jpg` : "";
+}
+
+/** Anneau de score : il se remplit une fois (350 ms), ou s'affiche plein si les animations sont réduites. */
+function htmlAnneau(part) {
+  const r = 52, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, part));
+  return `<svg class="anneau" viewBox="0 0 120 120" aria-hidden="true">
+    <circle class="anneau-fond" cx="60" cy="60" r="${r}"/>
+    <circle class="anneau-plein" cx="60" cy="60" r="${r}" style="--plein:${(c * (1 - p)).toFixed(1)};--vide:${c.toFixed(1)}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}"/>
+  </svg>`;
+}
+
+/**
+ * Écran de fin commun : score, record, et bilan des signes travaillés (combien, lesquels sont
+ * à revoir, quand ils reviendront). signes : les signes de la séance (facultatif).
+ */
+function finExo({ titre, score, total, recordId, valeurRecord = score, rejouer, aRevoir = [], bravo, signes = [],
+  retour = "#/entrainement", surtitre = "S'entraîner", libelleRetour = "Autres exercices" }) {
   const nouveau = recordId ? Records.noter(recordId, valeurRecord) : false;
   const meilleur = recordId ? Records.meilleur(recordId) : null;
   const x = exercice(recordId);
+  const uniques = [...new Map(signes.map(e => [e.k, e])).values()];
+  const rates = new Set(aRevoir.map(e => e.k));
+  const prochaine = uniques.length ? Progression.prochaineRevision(uniques.map(e => e.k)) : null;
   app.innerHTML = `
     <div class="quiz-fin">
-      <span class="surtitre">S'entraîner · ${echapper(titre)}</span>
+      <span class="surtitre">${echapper(surtitre)} · ${echapper(titre)}</span>
       <h1>${bravo || (score === total ? "Parfait !" : score >= total / 2 ? "Bien joué !" : "Continuez, ça vient !")}</h1>
-      <div class="score-carte"><p class="score">${total ? `${score} / ${total}` : score}</p>
-        <span class="petit">${nouveau ? "Nouveau record !" : meilleur != null && x ? `Record : ${x.record(meilleur)}` : ""}</span></div>
-      ${aRevoir.length ? `
+      <div class="score-carte ${total ? "avec-anneau" : ""}">
+        ${total ? `<div class="anneau-score">${htmlAnneau(score / total)}<p class="score">${score}<span> / ${total}</span></p></div>
+          <span class="visuellement-cache">${score} bonne${score > 1 ? "s" : ""} réponse${score > 1 ? "s" : ""} sur ${total}.</span>`
+          : `<p class="score">${score}</p>`}
+        <span class="petit">${nouveau ? "Nouveau record !" : meilleur != null && x ? `Record : ${x.record(meilleur)}` : ""}</span>
+      </div>
+      ${uniques.length ? `
+        <div class="bilan-seance">
+          <p class="bilan-chiffre"><strong>${uniques.length}</strong> signe${uniques.length > 1 ? "s" : ""} travaillé${uniques.length > 1 ? "s" : ""}${rates.size
+            ? `, dont <strong class="a-revoir-n">${rates.size}</strong> à revoir` : ""}</p>
+          <p class="petit">${rates.size ? "Les signes à revoir reviennent dès aujourd'hui dans « Réviser ». " : ""}${prochaine
+            ? `Prochaine révision des autres : ${quandFr(prochaine.date)} (${prochaine.n} signe${prochaine.n > 1 ? "s" : ""}).` : ""}</p>
+          <ul class="vignettes">${uniques.map(e => {
+            const img = vignetteVideo(e.videos[0]);
+            return `<li><a class="vignette ${rates.has(e.k) ? "vignette-a-revoir" : ""}" href="#/mot/${encodeURIComponent(e.k)}">
+              ${img ? `<img src="${echapper(img)}" alt="" loading="lazy" decoding="async" width="250" height="141">` : ""}
+              <span>${rates.has(e.k) ? `<span class="symbole-retour" aria-hidden="true">✗</span> ` : ""}${echapper(e.mot)}${rates.has(e.k) ? '<span class="visuellement-cache"> (à revoir)</span>' : ""}</span></a></li>`;
+          }).join("")}</ul>
+        </div>` : aRevoir.length ? `
         <div class="a-revoir">
           <strong>À revoir</strong>
           <div class="puces">${[...new Map(aRevoir.map(e => [e.k, e])).values()].map(e => `<a class="puce" href="#/mot/${encodeURIComponent(e.k)}">${echapper(e.mot)}</a>`).join("")}</div>
         </div>` : ""}
       <div class="hero-actions">
         <button class="btn" id="rejouer">Recommencer</button>
-        <a class="btn btn-second" href="#/entrainement">Autres exercices</a>
+        <a class="btn btn-second" href="${retour}">${echapper(libelleRetour)}</a>
       </div>
     </div>`;
   document.getElementById("rejouer").onclick = rejouer;
   if (nouveau) app.querySelector(".score-carte").classList.add("record-battu");
 }
 
-// --- Questions réutilisables (exercices et défi du jour). Chacune se résout avec true/false.
+// --- Revoir ses erreurs : en fin de série, les signes ratés reviennent jusqu'à deux bonnes
+// réponses. Ces réponses-là ne changent pas les boîtes de révision (le signe raté y est déjà
+// revenu en boîte 1) : sinon, deux réussites d'affilée le feraient passer pour « appris ».
+let enReprise = false;
+const noterReponse = (k, juste) => (enReprise ? null : Progression.repondre(k, juste));
+const quandRevoir = c => !c ? "" : `<span class="petit">Prochaine révision de ce signe : ${c.boite === 1 && c.prochaine <= Progression.jour() ? "aujourd'hui" : quandFr(c.prochaine)}.</span>`;
+
+// --- Retour explicatif après une erreur : les deux signes côte à côte, au ralenti, et ce qui
+// les distingue d'après les descriptions (js/descriptions.js).
+const PARAMETRES_SIGNE = [["mains", "Mains"], ["forme", "Forme de la main"], ["emplacement", "Emplacement"], ["mouvement", "Mouvement"], ["visage", "Visage"]];
+function valeurParametre(d, p) {
+  if (p === "forme") return d.verifiee || (d.taillePx >= 45 && d.formeSure >= 0.6) ? d.forme : null; // forme peu sûre : on ne compare pas
+  if (p === "visage") return d.visage?.length ? d.visage.join(", ") : "pas d'expression particulière";
+  if (p === "mouvement" && /immobile/.test(d.mouvement || "")) return "main presque immobile";
+  return d[p] || null;
+}
+/** Paramètres qui diffèrent entre deux signes (null si l'un des deux n'a pas de description). */
+function differencesSignes(e, w) {
+  const de = (window.DESCRIPTIONS || {})[e.k], dw = (window.DESCRIPTIONS || {})[w.k];
+  if (!de || !dw || de.erreur || dw.erreur) return null;
+  return PARAMETRES_SIGNE.map(([p, nom]) => ({ nom, a: valeurParametre(de, p), b: valeurParametre(dw, p), verifiee: de.verifiee && dw.verifiee }))
+    .filter(x => x.a && x.b && x.a !== x.b);
+}
+/** Vidéo d'un signe pour la comparaison : celle que la description a analysée, si possible. */
+const videoDecrite = e => e.videos.find(v => v.url === (window.DESCRIPTIONS || {})[e.k]?.video) || e.videos[0];
+
+function afficherComparaison(e, w) {
+  const zone = document.getElementById("explication");
+  if (!zone || !w || w === e) return false;
+  const diffs = differencesSignes(e, w);
+  const anime = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const fig = (x, legende) => `
+    <figure>
+      <video muted loop playsinline ${anime ? "autoplay" : "controls"} preload="auto" aria-label="Vidéo du signe « ${echapper(x.mot)} », au ralenti">${sourcesVideo(videoDecrite(x).url)}</video>
+      <figcaption>${legende}</figcaption>
+    </figure>`;
+  zone.innerHTML = `
+    <section class="comparaison" aria-labelledby="titre-comparaison">
+      <h2 id="titre-comparaison">Comparez les deux signes <span class="petit">(au ralenti)</span></h2>
+      <div class="comparaison-videos">
+        ${fig(e, `<span class="symbole-retour ok" aria-hidden="true">✓</span> <strong>${echapper(e.mot)}</strong> <span class="petit">la bonne réponse</span>`)}
+        ${fig(w, `<span class="symbole-retour ko" aria-hidden="true">✗</span> <strong>${echapper(w.mot)}</strong> <span class="petit">votre réponse</span>`)}
+      </div>
+      ${diffs?.length ? `
+        <p class="petit">Ce qui change, d'après les descriptions${diffs.every(d => d.verifiee) ? "" : " (automatiques : la vidéo fait foi)"} :</p>
+        <dl class="differences">${diffs.map(d => `<div><dt>${d.nom}</dt><dd><strong>${echapper(e.mot)}</strong> : ${directions(echapper(d.a))}<br><strong>${echapper(w.mot)}</strong> : ${directions(echapper(d.b))}</dd></div>`).join("")}</dl>`
+      : `<p class="petit">Regardez la forme de la main, son emplacement, son mouvement et l'expression du visage : c'est là que deux signes se distinguent.</p>`}
+    </section>`;
+  zone.querySelectorAll("video").forEach(v => { v.defaultPlaybackRate = v.playbackRate = 0.5; });
+  return true;
+}
+
+// --- Questions réutilisables (exercices, quiz et défi du jour). Chacune se résout avec true/false.
 
 function qVideoMot(e, pool, entete) {
-  const choix = melanger([e, ...melanger(pool.filter(x => x !== e)).slice(0, 3)]);
+  const choix = melanger([e, ...distracteurs(e, pool)]);
   app.innerHTML = `${entete}
     <p class="consigne">Quel mot est signé ?</p>
     <div class="quiz"><div id="zone-video"></div>
       <div class="choix">${choix.map(c => `<button class="btn-choix" data-k="${echapper(c.k)}">${echapper(c.mot)}</button>`).join("")}</div></div>
+    <div id="explication"></div>
     <div id="retour-quiz" role="status" aria-live="polite"></div>`;
   const zone = document.getElementById("zone-video");
-  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo du signe à deviner" });
+  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo du signe à deviner", entree: e });
   brancherVitesses(zone);
-  return reponseParBoutons(e);
+  return reponseParBoutons(e, choix);
 }
 
 function qMotVideo(e, pool, entete) {
-  const choix = melanger([e, ...melanger(pool.filter(x => x !== e)).slice(0, 3)]);
+  const choix = melanger([e, ...distracteurs(e, pool)]);
   app.innerHTML = `${entete}
     <p class="consigne">Quelle vidéo montre « <strong>${echapper(e.mot)}</strong> » ?</p>
     <div class="choix-videos">${choix.map((c, i) => `<button class="choix-video" data-k="${echapper(c.k)}" aria-label="Vidéo ${i + 1}">${miniVideo(auHasard(c.videos))}</button>`).join("")}</div>
+    <div id="explication"></div>
     <div id="retour-quiz" role="status" aria-live="polite"></div>`;
-  return reponseParBoutons(e);
+  return reponseParBoutons(e, choix);
 }
 
-function reponseParBoutons(e) {
+function reponseParBoutons(e, choix = []) {
   return new Promise(ok => {
     app.querySelectorAll("[data-k]").forEach(b => (b.onclick = async () => {
       const juste = b.dataset.k === e.k;
-      Progression.repondre(e.k, juste); majCompteurs();
+      const carte = noterReponse(e.k, juste); majCompteurs();
       app.querySelectorAll("[data-k]").forEach(x => {
         x.disabled = true;
         if (x.dataset.k === e.k) x.classList.add("juste"); else if (x === b) x.classList.add("faux");
       });
-      await bandeauReponse(juste, juste ? "Bravo !" : `Pas tout à fait : c'était « ${echapper(e.mot)} ».`);
+      const compare = !juste && afficherComparaison(e, choix.find(c => c.k === b.dataset.k));
+      await bandeauReponse(juste, (juste ? "Bravo !" : `Pas tout à fait : c'était « ${echapper(e.mot)} ».${compare ? " Comparez les deux signes ci-dessus." : ""}`) + quandRevoir(carte));
       ok(juste);
     }));
   });
@@ -261,21 +401,26 @@ function reponseParBoutons(e) {
 
 function qVraiFaux(e, pool, entete) {
   const vrai = Math.random() < .5;
-  const mot = vrai ? e : auHasard(pool.filter(x => x !== e));
+  const mot = vrai ? e : auHasard(distracteurs(e, pool, 6));
   app.innerHTML = `${entete}
     <p class="consigne">Cette vidéo montre-t-elle « <strong>${echapper(mot.mot)}</strong> » ?</p>
     <div class="quiz"><div id="zone-video"></div>
       <div class="choix vrai-faux"><button class="btn-choix" data-r="faux">Faux</button><button class="btn-choix" data-r="vrai">Vrai</button></div></div>
+    <div id="explication"></div>
     <div id="retour-quiz" role="status" aria-live="polite"></div>`;
   const zone = document.getElementById("zone-video");
-  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo d'un signe" });
+  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo d'un signe", entree: e });
   brancherVitesses(zone);
   return new Promise(ok => {
     app.querySelectorAll("[data-r]").forEach(b => (b.onclick = async () => {
       const juste = (b.dataset.r === "vrai") === vrai;
-      if (vrai) { Progression.repondre(e.k, juste); majCompteurs(); } else Progression.activite();
+      const carte = vrai ? noterReponse(e.k, juste) : null;
+      if (!vrai) Progression.activite();
+      majCompteurs();
       app.querySelectorAll("[data-r]").forEach(x => { x.disabled = true; if ((x.dataset.r === "vrai") === vrai) x.classList.add("juste"); else x.classList.add("faux"); });
-      await bandeauReponse(juste, (juste ? "Bravo ! " : "Raté : ") + (vrai ? `c'est bien « ${echapper(e.mot)} ».` : `c'était « ${echapper(e.mot)} », pas « ${echapper(mot.mot)} ».`));
+      const compare = !juste && !vrai && afficherComparaison(e, mot);
+      await bandeauReponse(juste, (juste ? "Bravo ! " : "Raté : ") + (vrai ? `c'est bien « ${echapper(e.mot)} ».` : `c'était « ${echapper(e.mot)} », pas « ${echapper(mot.mot)} ».`)
+        + (compare ? " Comparez les deux signes ci-dessus." : "") + quandRevoir(carte));
       ok(juste);
     }));
   });
@@ -289,11 +434,12 @@ function qEcrire(e, entete) {
         <input id="saisie-mot" aria-label="Le mot signé" placeholder="Tapez le mot…" autocapitalize="off" spellcheck="false">
         <div class="hero-actions"><button class="btn" type="submit">Vérifier</button><button class="btn btn-second" type="button" id="indice">Un indice</button></div>
         <p class="petit indice" id="texte-indice" aria-live="polite"></p>
-        <p class="petit">Les accents et majuscules ne comptent pas ; une petite faute de frappe est acceptée.</p>
+        <p class="petit">Les accents, les majuscules et les articles (le, la, un…) ne comptent pas ; une petite faute de frappe est acceptée.</p>
       </form></div>
+    <div id="explication"></div>
     <div id="retour-quiz" role="status" aria-live="polite"></div>`;
   const zone = document.getElementById("zone-video");
-  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo du signe à deviner" });
+  zone.innerHTML = htmlVideo(auHasard(e.videos), { label: "Vidéo du signe à deviner", entree: e });
   brancherVitesses(zone);
   const champ = document.getElementById("saisie-mot");
   champ.focus({ preventScroll: true });
@@ -310,13 +456,22 @@ function qEcrire(e, entete) {
     document.getElementById("form-ecrire").onsubmit = async ev => {
       ev.preventDefault();
       if (!champ.value.trim()) return champ.focus();
-      const verdict = comparerReponse(champ.value, e.mot);
+      const autreSigne = Dico.trouver(champ.value);
+      let verdict = comparerReponse(champ.value, e.mot);
+      // une « faute de frappe » qui donne le mot d'un autre signe (père pour mère) est une vraie erreur
+      if (verdict === "presque" && autreSigne && !memeSens(autreSigne, e)) verdict = "faux";
       const juste = verdict !== "faux";
       champ.disabled = true;
       app.querySelectorAll("#form-ecrire button").forEach(b => (b.disabled = true));
-      Progression.repondre(e.k, juste); majCompteurs();
-      await bandeauReponse(juste, verdict === "exact" ? "Bravo !" : verdict === "presque"
-        ? `Presque ! Attention à l'orthographe : « ${echapper(motAffiche)} ».` : `C'était « ${echapper(motAffiche)} ».`);
+      const carte = noterReponse(e.k, juste); majCompteurs();
+      const autres = reponsesAcceptees(e.mot).slice(1);
+      // le mot tapé est celui d'un autre signe : on montre la différence
+      const tape = !juste && autreSigne;
+      const compare = tape && !memeSens(tape, e) && afficherComparaison(e, tape);
+      await bandeauReponse(juste, (verdict === "exact" ? "Bravo !" : verdict === "presque"
+        ? `Presque ! Attention à l'orthographe : « ${echapper(motAffiche)} ».` : `C'était « ${echapper(motAffiche)} ».`)
+        + (juste && autres.length ? ` On accepte aussi : ${autres.map(m => `« ${echapper(m)} »`).join(", ")}.` : "")
+        + (compare ? ` Vous avez écrit « ${echapper(tape.mot)} », un autre signe : comparez-les ci-dessus.` : "") + quandRevoir(carte));
       ok(juste);
     };
   });
@@ -452,19 +607,71 @@ function qConstruire(p, entete) {
   });
 }
 
-/** Enchaîne des questions ; fin(score, aRevoir) à la fin. */
-async function serieQuestions({ titre, questions, fin }) {
+/**
+ * Enchaîne des questions ; fin(score, aRevoir) à la fin. Les signes ratés sont ensuite reposés
+ * (« Revoir les erreurs ») jusqu'à deux bonnes réponses chacun, sans changer le score.
+ */
+async function serieQuestions({ titre, questions, fin, retour = "#/entrainement", surtitre = "S'entraîner" }) {
   const page = pageCourante;
+  enReprise = false;
   let score = 0;
-  const aRevoir = [];
+  const aRevoir = [], poser = new Map();
   for (let n = 0; n < questions.length; n++) {
-    const { poser, entree } = questions[n];
-    const juste = await poser(enteteExo(titre, n, questions.length));
+    const q = questions[n];
+    if (q.entree) poser.set(q.entree.k, q.poser);
+    const juste = await q.poser(enteteExo(titre, n, questions.length, retour, surtitre));
     if (page !== pageCourante) return; // on a quitté l'exercice
-    if (juste) score++; else if (entree) aRevoir.push(entree);
+    if (juste) score++; else if (q.entree) aRevoir.push(q.entree);
     arreterExercice(); // arrête les lecteurs de phrase de la question précédente
   }
+  const aRetrouver = [...new Map(aRevoir.map(e => [e.k, e])).values()];
+  if (aRetrouver.length && await proposerReprise(titre, aRetrouver.length, retour, surtitre)) {
+    if (page !== pageCourante) return;
+    enReprise = true;
+    const reste = new Map(aRetrouver.map(e => [e.k, 2])), total = 2 * aRetrouver.length;
+    const file = [...aRetrouver];
+    while (file.length) {
+      const e = file.shift();
+      const faits = total - [...reste.values()].reduce((s, x) => s + x, 0);
+      const juste = await poser.get(e.k)(enteteReprise(titre, faits, total, reste.size, retour, surtitre));
+      if (page !== pageCourante) return;
+      arreterExercice();
+      if (juste) reste.set(e.k, reste.get(e.k) - 1);
+      if (reste.get(e.k) > 0) file.push(e); else reste.delete(e.k);
+    }
+    enReprise = false;
+  }
   fin(score, aRevoir);
+}
+
+function enteteReprise(titre, faits, total, signes, retour, surtitre) {
+  return `
+    <div class="quiz-tete">
+      <a class="quitter" href="${retour}" title="Quitter l'exercice" aria-label="Quitter l'exercice">×</a>
+      <div class="progression-quiz reprise"><span style="width:${(100 * faits) / total}%"></span></div>
+      <span class="quiz-compte">${signes} signe${signes > 1 ? "s" : ""} à retrouver</span>
+    </div>
+    <span class="surtitre">${echapper(surtitre)} · ${echapper(titre)} · Revoir les erreurs</span>`;
+}
+
+/** Écran entre la série et la reprise des erreurs : on peut la passer. */
+function proposerReprise(titre, n, retour, surtitre) {
+  return new Promise(ok => {
+    app.innerHTML = `
+      <div class="quiz-fin">
+        <span class="surtitre">${echapper(surtitre)} · ${echapper(titre)}</span>
+        <h1>Revoir les erreurs</h1>
+        <p class="hero-sous">${n} signe${n > 1 ? "s" : ""} ${n > 1 ? "ont" : "a"} posé problème. ${n > 1 ? "Ils reviennent" : "Il revient"} maintenant,
+          jusqu'à deux bonnes réponses : c'est le meilleur moment pour les retenir. Votre score ne change pas.</p>
+        <div class="hero-actions">
+          <button class="btn" id="reprise-oui">Revoir ${n > 1 ? "ces signes" : "ce signe"}</button>
+          <button class="btn btn-second" id="reprise-non">Passer</button>
+        </div>
+      </div>`;
+    document.getElementById("reprise-oui").onclick = () => ok(true);
+    document.getElementById("reprise-non").onclick = () => ok(false);
+    document.getElementById("reprise-oui").focus();
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -476,7 +683,7 @@ function exoEcrire(filtre) {
   serieQuestions({
     titre: "Écrire le mot",
     questions: signes.map(e => ({ entree: e, poser: entete => qEcrire(e, entete) })),
-    fin: (score, aRevoir) => finExo({ titre: "Écrire le mot", score, total: signes.length, recordId: signes.length === 10 ? "ecrire" : null, aRevoir, rejouer: () => exoEcrire(filtre) })
+    fin: (score, aRevoir) => finExo({ titre: "Écrire le mot", score, total: signes.length, recordId: signes.length === 10 ? "ecrire" : null, aRevoir, signes, rejouer: () => exoEcrire(filtre) })
   });
 }
 
@@ -525,7 +732,7 @@ function exoDefi() {
     questions,
     fin: (score, aRevoir) => {
       Records.noterDefi(score);
-      finExo({ titre: "Défi du jour", score, total: 10, aRevoir, rejouer: exoDefi });
+      finExo({ titre: "Défi du jour", score, total: 10, aRevoir, signes, rejouer: exoDefi });
       app.querySelector(".score-carte .petit").textContent = `Défi du jour relevé · ${Records.nbDefis()} au total. Revenez demain pour un nouveau défi !`;
     }
   });
@@ -569,7 +776,7 @@ function sprint(pool, duree, filtre) {
   const erreurs = [];
   const tirer = () => {
     const e = auHasard(pool), vrai = Math.random() < .5;
-    return { e, vrai, mot: vrai ? e : auHasard(pool.filter(x => x !== e)), v: auHasard(e.videos) };
+    return { e, vrai, mot: vrai ? e : auHasard(distracteurs(e, pool, 6)), v: auHasard(e.videos) };
   };
   app.innerHTML = `
     <div class="quiz-tete">
@@ -849,4 +1056,111 @@ function exoPrenom() {
     jouer();
   };
   document.getElementById("prenom").focus();
+}
+
+/**
+ * Lire l'alphabet épelé : 8 mots défilent lettre par lettre, un peu plus vite après chaque mot
+ * lu. Rythme au choix : de plus en plus vite, lent (sans accélérer), ou sans limite (on passe
+ * soi-même à la lettre suivante : WCAG 2.2.1). Le record se compte « de plus en plus vite ».
+ */
+const RYTHMES_LIRE = [["accelere", "De plus en plus vite"], ["lent", "Lent, sans accélérer"], ["libre", "Sans limite : lettre par lettre"]];
+const LIRE_DEPART = 1300, LIRE_LENT = 1700, LIRE_MIN = 450; // millisecondes par lettre
+
+function exoLire() {
+  let choisi = Reglages.lire().lire;
+  if (!RYTHMES_LIRE.some(r => r[0] === choisi)) choisi = "accelere";
+  app.innerHTML = `
+    <div class="quiz-tete"><a class="quitter" href="#/entrainement" aria-label="Quitter l'exercice">×</a><span class="surtitre">S'entraîner · Lire l'alphabet épelé</span></div>
+    <div class="depart">
+      <h1>Lire l'alphabet épelé</h1>
+      <p class="hero-sous">Huit mots sont épelés avec l'alphabet dactylologique, lettre par lettre : tapez le mot lu.
+        Avec « De plus en plus vite », les lettres accélèrent à chaque mot réussi et ralentissent après une erreur.</p>
+      <fieldset class="choix-duree">
+        <legend>Rythme</legend>
+        ${RYTHMES_LIRE.map(([v, nom]) => `<label><input type="radio" name="rythme" value="${v}" ${v === choisi ? "checked" : ""}><span>${nom}</span></label>`).join("")}
+      </fieldset>
+      <p class="petit">${Records.meilleur("lire") != null ? `Record (de plus en plus vite) : ${exercice("lire").record(Records.meilleur("lire"))}` : "Le record se compte avec le rythme « De plus en plus vite »."}</p>
+      <button class="btn" id="partir">C'est parti !</button>
+    </div>`;
+  document.getElementById("partir").onclick = () => {
+    const rythme = app.querySelector('[name="rythme"]:checked').value;
+    Reglages.changer("lire", rythme);
+    const mots = melanger(motsEpelables(TOUS_LES_SIGNES.map(e => e.mot))).slice(0, 8);
+    avecPhotosSansLettre([...new Set(mots.flatMap(m => [...sansAccents(m)]))].map(lettre), photos => lireSerie(mots, rythme, photos));
+  };
+  document.getElementById("partir").focus();
+}
+
+const lettresParSeconde = delai => (1000 / delai).toFixed(1).replace(".", ",");
+
+function lireSerie(mots, rythme, photos) {
+  const page = pageCourante;
+  let n = 0, score = 0, delai = rythme === "lent" ? LIRE_LENT : LIRE_DEPART, plusRapide = null;
+  const motSuivant = () => {
+    if (page !== pageCourante) return;
+    if (n >= mots.length) {
+      finExo({ titre: "Lire l'alphabet épelé", score, total: mots.length, recordId: rythme === "accelere" ? "lire" : null, rejouer: exoLire });
+      if (rythme !== "libre" && plusRapide) app.querySelector(".score-carte .petit").insertAdjacentHTML("afterbegin",
+        `Vitesse la plus rapide : ${lettresParSeconde(plusRapide)} lettre(s) par seconde. `);
+      return;
+    }
+    const mot = mots[n], lettres = [...sansAccents(mot)];
+    app.innerHTML = `${enteteExo("Lire l'alphabet épelé", n, mots.length)}
+      <p class="consigne">Quel mot est épelé ?</p>
+      <div class="epeler">
+        <div class="lettre-grande" id="lettre-lue"></div>
+        <div class="pastilles" aria-hidden="true">${lettres.map((_, i) => `<span data-i="${i}"></span>`).join("")}</div>
+        <p class="petit">${rythme === "libre" ? `${lettres.length} lettres : passez à la suivante quand vous voulez.` : `${lettres.length} lettres · ${lettresParSeconde(delai)} lettre(s) par seconde`}</p>
+        <div class="hero-actions">
+          ${rythme === "libre" ? `<button class="btn" id="lettre-suivante">Lettre suivante</button>` : ""}
+          <button class="btn btn-second" id="revoir-lire">Revoir depuis le début</button>
+        </div>
+        <form class="reponse-epeler" id="form-lire" autocomplete="off">
+          <input id="saisie-lire" placeholder="Tapez le mot…" aria-label="Le mot épelé" autocapitalize="off" spellcheck="false">
+          <button class="btn" type="submit">Vérifier</button>
+          <button class="btn btn-second" type="button" id="passer-lire">Je ne sais pas</button>
+        </form>
+      </div>
+      <div id="retour-quiz" role="status" aria-live="polite"></div>`;
+    const zone = document.getElementById("lettre-lue"), suivante = document.getElementById("lettre-suivante");
+    const champ = document.getElementById("saisie-lire");
+    let i = 0, minuteur = null;
+    surNettoyage(() => clearTimeout(minuteur));
+    const afficher = () => {
+      clearTimeout(minuteur);
+      app.querySelectorAll(".pastilles span").forEach(p => p.classList.toggle("actif", +p.dataset.i === i));
+      if (i >= lettres.length) {
+        zone.innerHTML = `<span class="fin-mot">?</span>`;
+        if (suivante) suivante.disabled = true;
+        return;
+      }
+      // un court blanc entre deux lettres : deux lettres identiques de suite (« LL ») restent visibles
+      zone.innerHTML = "";
+      minuteur = setTimeout(() => {
+        if (!toujoursLa(zone)) return;
+        zone.innerHTML = `<img src="${echapper(photos[lettres[i]])}" alt="Lettre ${i + 1} sur ${lettres.length}" width="200" height="150">`;
+        if (rythme !== "libre") minuteur = setTimeout(() => { i++; afficher(); }, delai);
+      }, 120);
+    };
+    const jouer = () => { i = 0; if (suivante) suivante.disabled = false; afficher(); };
+    if (suivante) suivante.onclick = () => { i++; afficher(); };
+    document.getElementById("revoir-lire").onclick = jouer;
+    const repondre = async tape => {
+      clearTimeout(minuteur);
+      const juste = sansAccents(tape.trim()).replace(/[^A-Z]/g, "") === lettres.join("");
+      app.querySelectorAll("#form-lire input, #form-lire button, #lettre-suivante, #revoir-lire").forEach(x => (x.disabled = true));
+      zone.innerHTML = `<span class="fin-mot">${echapper(mot)}</span>`;
+      Progression.activite(); majCompteurs();
+      if (juste) { score++; plusRapide = Math.min(plusRapide ?? delai, delai); }
+      if (rythme === "accelere") delai = juste ? Math.max(LIRE_MIN, Math.round(delai * 0.85)) : Math.min(LIRE_DEPART, Math.round(delai * 1.15));
+      await bandeauReponse(juste, juste ? `Bravo, c'était « ${echapper(mot)} » !` : `C'était « ${echapper(mot)} ».`, n + 1 < mots.length ? "Mot suivant" : "Voir le résultat");
+      n++;
+      motSuivant();
+    };
+    document.getElementById("form-lire").onsubmit = ev => { ev.preventDefault(); if (champ.value.trim()) repondre(champ.value); else champ.focus(); };
+    document.getElementById("passer-lire").onclick = () => repondre("");
+    champ.focus({ preventScroll: true });
+    jouer();
+  };
+  motSuivant();
 }

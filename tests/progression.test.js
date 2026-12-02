@@ -57,7 +57,79 @@ test("la série compte les jours d'affilée jusqu'à aujourd'hui", () => {
   assert.equal(P.serie(), 2, "un jour manqué coupe la série");
   p.jours = [P.jour(-1)];
   P.sauver(p);
-  assert.equal(P.serie(), 0, "pas encore d'activité aujourd'hui");
+  assert.equal(P.serie(), 1, "pas encore d'activité aujourd'hui : la série n'est pas perdue avant la fin de la journée");
+  p.jours = [P.jour(-2)];
+  P.sauver(p);
+  assert.equal(P.serie(), 0, "hier manqué, sans jour de repos : série perdue");
+});
+
+test("7 jours d'activité donnent un jour de repos, qui couvre un jour manqué", () => {
+  const { Progression: P } = chargerSite();
+  const p = P.vide();
+  p.jours = [-9, -8, -7, -6, -5, -4, -3, -1].map(n => P.jour(n)); // 7 jours, un trou, puis hier
+  P.sauver(p);
+  const e = P.etatSerie();
+  assert.equal(e.jours, 8);
+  assert.deepEqual(e.couverts, [P.jour(-2)]);
+  assert.equal(e.repos, 0, "le repos gagné a servi");
+  p.jours = [-10, -9, -1].map(n => P.jour(n));
+  P.sauver(p);
+  assert.equal(P.serie(), 1, "sans repos, le trou coupe la série");
+});
+
+test("une série perdue depuis peu se reprend gratuitement, une fois par mois", () => {
+  const { Progression: P } = chargerSite();
+  const p = P.vide();
+  p.jours = [-6, -5, -4, -3].map(n => P.jour(n)); // 4 jours, puis avant-hier et hier manqués
+  P.sauver(p);
+  assert.equal(P.serie(), 0);
+  assert.deepEqual(P.repriseProposee()?.manques, [P.jour(-2), P.jour(-1)]);
+  assert.equal(P.reprendreSerie(), true);
+  assert.equal(P.serie(), 6);
+  assert.equal(P.repriseProposee(), null);
+  // nouvelle cassure le mois même : pas de seconde reprise
+  const q = P.lire();
+  q.jours = [-12, -11, -10, -9, -8, -2].map(n => P.jour(n));
+  q.reprises = [P.jour(-20)];
+  P.sauver(q);
+  assert.equal(P.repriseProposee(), null);
+});
+
+test("série en semaines : une activité par semaine suffit", () => {
+  const { Progression: P } = chargerSite();
+  const p = P.vide();
+  p.jours = [P.jour(-14), P.jour(-7), P.jour()];
+  P.sauver(p);
+  assert.equal(P.semaines(), 3);
+});
+
+test("auto-évaluation : À revoir, Difficile, Bien, Facile", () => {
+  const { Progression: P } = chargerSite();
+  P.evaluer("rouge", 2);
+  assert.equal(P.carte("rouge").boite, 2);
+  P.evaluer("rouge", 3);
+  assert.equal(P.carte("rouge").boite, 4);
+  P.evaluer("rouge", 1);
+  assert.equal(P.carte("rouge").boite, 4, "Difficile : même boîte");
+  assert.equal(P.carte("rouge").prochaine, P.jour(14));
+  P.evaluer("rouge", 0);
+  assert.equal(P.carte("rouge").boite, 1);
+  assert.equal(P.carte("rouge").prochaine, P.jour());
+  assert.equal(P.carte("rouge").echecs, 1);
+});
+
+test("signes difficiles (4 échecs), carnet et ajout aux révisions", () => {
+  const { Progression: P } = chargerSite();
+  for (let i = 0; i < 4; i++) P.repondre("chat", false);
+  assert.deepEqual(P.difficiles(), ["chat"]);
+  P.evaluer("chat", 3); P.evaluer("chat", 3);
+  assert.deepEqual(P.difficiles(), [], "bien su à nouveau : plus difficile");
+  assert.equal(P.basculerCarnet("chien"), true);
+  assert.deepEqual(P.carnet(), ["chien"]);
+  assert.equal(P.basculerCarnet("chien"), false);
+  P.ajouterRevision("velo");
+  assert.ok(P.aReviser().includes("velo"));
+  assert.equal(P.niveau(P.carte("velo")), "decouvert");
 });
 
 test("une progression illisible ne casse pas le site", () => {

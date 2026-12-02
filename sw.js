@@ -11,26 +11,26 @@
 //
 // VERSION et FICHIERS sont réécrits par scripts/versionner.py : ne pas les modifier à la main.
 
-const VERSION = "cca3ef2a";
+const VERSION = "abed9127";
 const FICHIERS = [
-  "css/style.css?v=b32b9112",
+  "css/style.css?v=0bea8c1a",
   "js/data.js?v=5a6aa943",
-  "js/progress.js?v=957d01f0",
+  "js/progress.js?v=b18fc798",
   "js/avatar.js?v=371f1e5d",
   "js/dictionnaire.js?v=caa1ed23",
   "js/alphabet.js?v=194b3d35",
   "js/descriptions.js?v=a6c470cd",
   "js/transcodages.js?v=b52f816a",
-  "js/page-dictionnaire.js?v=58e934c1",
+  "js/page-dictionnaire.js?v=606494d9",
   "js/signalements.js?v=b8fd5a5e",
   "js/phrases.js?v=d8cfab4e",
-  "js/exercices.js?v=45071857",
+  "js/exercices.js?v=403f0197",
   "js/comprendre.js?v=8f681499",
-  "js/credits.js?v=5816d64a",
-  "js/pages-info.js?v=e30b5be7",
+  "js/credits.js?v=ebe2c92a",
+  "js/pages-info.js?v=a09febbf",
   "js/en-ligne.js?v=2e73ee3d",
   "js/compte.js?v=be499261",
-  "js/app.js?v=d46845eb",
+  "js/app.js?v=d4bda0e0",
   "manifest.webmanifest",
   "fonts/fraunces-latin.woff2",
   "fonts/inter-latin.woff2",

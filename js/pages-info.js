@@ -87,9 +87,15 @@ function pageAccessibilite() {
         <li>navigation complète au clavier, lien « Aller au contenu », focus placé sur le titre à chaque page, contour de focus visible ;</li>
         <li>contrastes des textes d'au moins 4,5:1 dans les thèmes clair et sombre ;</li>
         <li>réponses des quiz annoncées aux lecteurs d'écran ;</li>
-        <li>aucun exercice imposé en temps limité : le sprint propose 30 s, 60 s, 2 min ou « sans limite », avec une pause ;</li>
+        <li>aucun exercice imposé en temps limité : le sprint propose 30 s, 60 s, 2 min ou « sans limite », avec une pause,
+          et la lecture de l'alphabet épelé peut se faire lettre par lettre ;</li>
+        <li>série de jours sans pression : jours de repos gagnés automatiquement, reprise gratuite, affichage en semaines ou série masquée ;</li>
         <li>respect du réglage « réduire les animations » de l'appareil, qui coupe aussi la lecture automatique des vidéos des fiches ;</li>
-        <li>vidéos ralenties (0,5× et 0,75×), mode gaucher, thème sombre doux ;</li>
+        <li>lecteur vidéo d'étude, le même partout : commandes sous la vidéo (jamais par-dessus le visage ou les mains),
+          ralenti (0,5× et 0,75×), image par image, boucle, « Geste seul », boucle d'un passage choisi, et utilisable au clavier ;</li>
+        <li>vue miroir pour les gauchers, thème sombre doux ;</li>
+        <li>après une erreur, le retour est donné par la couleur, un symbole et le texte, et les deux signes sont montrés côte à côte ;</li>
+        <li>réponses écrites tolérantes : accents, majuscules, articles et petites fautes de frappe ne comptent pas ;</li>
         <li>calendrier d'activité utilisable au clavier et lisible sous forme de liste ;</li>
         <li>formulaires de connexion compatibles avec les gestionnaires de mots de passe, avec un bouton pour afficher le mot de passe ;</li>
         <li>tests automatiques avant chaque mise en ligne, et vérification de chaque page du site dans le navigateur.</li>

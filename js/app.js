@@ -45,11 +45,11 @@ const ICONES = {
 function majCompteurs() {
   const zone = document.getElementById("compteurs");
   if (!zone) return;
-  const serie = Progression.serie();
+  const serie = serieAffichee();
   const appris = TOUS_LES_SIGNES.filter(e => Progression.estAppris(e.k)).length;
   const profil = Profils.actif();
   zone.innerHTML = `
-    <a class="compteur serie" href="#/compte" title="Jours d'affilée">${icone("flamme")}${serie}<span>j</span></a>
+    ${serie ? `<a class="compteur serie" href="#/progression" title="${serie.n} ${serie.texte}">${icone("flamme")}${serie.n}<span>${serie.court}</span><span class="visuellement-cache"> ${serie.texte}</span></a>` : ""}
     <a class="compteur appris" href="#/progression" title="Signes appris">${icone("etoile")}${appris}<span>/${TOUS_LES_SIGNES.length}</span></a>
     ${profil
       ? `<a class="compteur profil" href="#/compte" title="Mon profil : ${echapper(profil.nom)}">${Avatar.svg(profil.avatar, 30)}<span class="visuellement-cache">Mon profil : ${echapper(profil.nom)}</span></a>`
@@ -66,7 +66,6 @@ function appliquerReglages() {
   const gaucher = Reglages.gaucher;
   document.documentElement.classList.toggle("gaucher", gaucher);
   document.querySelectorAll(".btn-gaucher").forEach(b => b.setAttribute("aria-pressed", gaucher));
-  document.querySelectorAll(".video-lsf video").forEach(v => (v.controls = !gaucher));
   const opt = document.getElementById("opt-gaucher");
   if (opt) opt.checked = gaucher;
 }
@@ -157,11 +156,18 @@ function pageAccueil() {
           <span class="petit">${n} / ${t.entrees.length} signes appris</span>
         </a>`;
       })()}
-      <a class="tuile serie" href="#/progression">
-        <span class="carte-icone" style="--c:var(--chaud)">${icone("flamme")}</span>
-        <span class="tuile-chiffre">${Progression.serie()}</span>
-        <span class="petit">jour(s) d'affilée</span>
-      </a>
+      ${(() => {
+        const s = serieAffichee();
+        return s ? `<a class="tuile serie" href="#/progression">
+          <span class="carte-icone" style="--c:var(--chaud)">${icone("flamme")}</span>
+          <span class="tuile-chiffre">${s.n}</span>
+          <span class="petit">${s.texte}</span>
+        </a>` : `<a class="tuile serie" href="#/mes-signes">
+          <span class="carte-icone" style="--c:var(--chaud)">${icone("etoile")}</span>
+          <span class="tuile-chiffre">${questionsSemaine()}</span>
+          <span class="petit">question${questionsSemaine() > 1 ? "s" : ""} ces 7 derniers jours</span>
+        </a>`;
+      })()}
       <a class="tuile reviser" href="#/reviser">
         <span class="carte-icone" style="--c:var(--accent)">${icone("reviser")}</span>
         <span class="tuile-chiffre">${aReviser}</span>
@@ -200,7 +206,7 @@ function pageAccueil() {
     </section>`;
   if (bonjour) {
     const zone = document.getElementById("video-accueil");
-    zone.innerHTML = htmlVideo(bonjour.videos[0], { label: "Vidéo du signe « Bonjour »" });
+    zone.innerHTML = htmlVideo(bonjour.videos[0], { label: "Vidéo du signe « Bonjour »", entree: bonjour });
     brancherVitesses(zone);
   }
 }
@@ -329,7 +335,9 @@ function pageSigne(themeId, k) {
           <li>Observez la <strong>forme de la main</strong>, son <strong>mouvement</strong>, son <strong>emplacement</strong> et l'<strong>expression du visage</strong>.</li>
           <li>Reproduisez-le face à un miroir, puis sans regarder la vidéo.</li>
         </ol>`}
-        <button class="btn" id="btn-appris"></button>
+        ${htmlDifficile(e)}
+        <div class="hero-actions actions-fiche"><button class="btn" id="btn-appris"></button>${boutonCarnet(e.k)}</div>
+        ${htmlProches(e)}
         ${htmlSignaler(e)}
         ${liensExternes(e.mot)}
         <div class="nav-signes">
@@ -341,7 +349,7 @@ function pageSigne(themeId, k) {
 
   const zone = document.getElementById("zone-video");
   let actuelle = 0;
-  const montrer = n => { actuelle = n; zone.innerHTML = htmlVideo(e.videos[n], { label: `Vidéo du signe « ${e.mot} »` }); brancherVitesses(zone); };
+  const montrer = n => { actuelle = n; zone.innerHTML = htmlVideo(e.videos[n], { label: `Vidéo du signe « ${e.mot} »`, entree: e }); brancherVitesses(zone); };
   montrer(0);
   brancherSignaler(app, e, () => e.videos[actuelle].page);
   app.querySelectorAll(".signeurs .puce").forEach(b => (b.onclick = () => {
@@ -359,103 +367,51 @@ function pageSigne(themeId, k) {
 }
 
 // ---------------------------------------------------------------------
-// Quiz : deux types de questions
-//  - « vidéo -> mot » : quel mot est signé ?
-//  - « mot -> vidéo » : quelle vidéo montre ce mot ?
+// Quiz : « vidéo -> mot » et « mot -> vidéo » en alternance. Les signes ratés sont reposés en fin
+// de quiz (voir serieQuestions dans exercices.js), et l'écran de fin fait le bilan de la séance.
 // ---------------------------------------------------------------------
 function pageQuiz(source) {
-  let entrees, titre, retour;
+  let entrees, titre, retour = "#/lecons", libelleRetour = "Retour aux leçons";
   if (source === "revision") {
     entrees = Progression.aReviser().map(entree).filter(Boolean).slice(0, 12);
-    titre = "Révision du jour"; retour = "#/reviser";
+    titre = "Révision du jour"; retour = "#/reviser"; libelleRetour = "Retour à Réviser";
+  } else if (source === "difficiles") {
+    entrees = Progression.difficiles().map(entree).filter(Boolean).slice(0, 10);
+    titre = "Signes difficiles"; retour = "#/reviser"; libelleRetour = "Retour à Réviser";
+  } else if (source === "carnet") {
+    entrees = melanger(Progression.carnet().map(entree).filter(Boolean)).slice(0, 12);
+    titre = "Mon carnet"; retour = "#/mes-signes"; libelleRetour = "Retour à Mes signes";
   } else if (theme(source)) {
     const t = theme(source);
     entrees = melanger(t.entrees).slice(0, 8);
-    titre = t.titre; retour = `#/theme/${t.id}`;
+    titre = t.titre; retour = `#/theme/${t.id}`; libelleRetour = "Retour au thème";
   } else {
     entrees = melanger(TOUS_LES_SIGNES).slice(0, 10);
-    titre = "Tous les thèmes"; retour = "#/lecons";
+    titre = "Tous les thèmes";
   }
-  if (!entrees.length) { location.hash = "#/reviser"; return; }
-  // distracteurs : de préférence le même thème (plus difficile, plus utile)
-  const voisins = e => {
+  if (!entrees.length) { location.hash = source === "carnet" ? "#/mes-signes" : "#/reviser"; return; }
+  // mauvaises réponses : de préférence le même thème (plus difficile, plus utile)
+  const poolDe = e => {
     const t = THEMES.find(th => th.entrees.includes(e));
-    const pool = (t && t.entrees.length >= 4 ? t.entrees : TOUS_LES_SIGNES).filter(x => x !== e);
-    return melanger(pool).slice(0, 3);
+    return t && t.entrees.length >= 4 ? t.entrees : TOUS_LES_SIGNES;
   };
-  const questions = melanger(entrees).map((e, i) => ({ e, type: i % 2 ? "mot-video" : "video-mot", video: auHasard(e.videos) }));
-  let n = 0, score = 0;
-
-  const afficher = () => {
-    if (n >= questions.length) {
-      app.innerHTML = `
-        <div class="quiz-fin">
-          <h1>${score === questions.length ? "Parfait !" : score >= questions.length / 2 ? "Bien joué !" : "Continuez, ça vient !"}</h1>
-          <div class="score-carte"><p class="score">${score} / ${questions.length}</p><span class="petit">bonnes réponses</span></div>
-          <p class="petit">Les signes ratés reviendront dans vos révisions dès aujourd'hui ; les autres plus tard.</p>
-          <div class="hero-actions">
-            <a class="btn" href="#/quiz/${source || "tout"}" onclick="setTimeout(route)">Recommencer</a>
-            <a class="btn btn-second" href="${retour}">Retour</a>
-          </div>
-        </div>`;
-      return;
-    }
-    const q = questions[n];
-    const choix = melanger([q.e, ...voisins(q.e)]);
-    const entete = `
-      <div class="quiz-tete">
-        <a class="quitter" href="${retour}" title="Quitter le quiz" aria-label="Quitter le quiz">×</a>
-        <div class="progression-quiz"><span style="width:${(100 * n) / questions.length}%"></span></div>
-        <span class="quiz-compte">${n + 1} / ${questions.length}</span>
-      </div>
-      <span class="surtitre">Quiz · ${echapper(titre)}</span>`;
-    if (q.type === "video-mot") {
-      app.innerHTML = `${entete}
-        <p class="consigne">Quel mot est signé ?</p>
-        <div class="quiz">
-          <div id="zone-video"></div>
-          <div class="choix">${choix.map(c => `<button class="btn-choix" data-k="${echapper(c.k)}">${echapper(c.mot)}</button>`).join("")}</div>
-        </div>
-        <div id="retour-quiz" role="status" aria-live="polite"></div>`;
-      const zone = document.getElementById("zone-video");
-      zone.innerHTML = htmlVideo(q.video, { label: "Vidéo du signe à deviner" });
-      brancherVitesses(zone);
-    } else {
-      app.innerHTML = `${entete}
-        <p class="consigne">Quelle vidéo montre « <strong>${echapper(q.e.mot)}</strong> » ?</p>
-        <div class="choix-videos">${choix.map((c, i) => `<button class="choix-video" data-k="${echapper(c.k)}" aria-label="Vidéo ${i + 1}">${miniVideo(auHasard(c.videos))}</button>`).join("")}</div>
-        <div id="retour-quiz" role="status" aria-live="polite"></div>`;
-    }
-    app.querySelectorAll("[data-k]").forEach(b => (b.onclick = () => {
-      const juste = b.dataset.k === q.e.k;
-      if (juste) score++;
-      const carte = Progression.repondre(q.e.k, juste); majCompteurs();
-      app.querySelectorAll("[data-k]").forEach(x => {
-        x.disabled = true;
-        if (x.dataset.k === q.e.k) x.classList.add("juste");
-        else if (x === b) x.classList.add("faux");
-      });
-      const prochain = juste ? (Progression.INTERVALLES[carte.boite] === 1 ? "demain" : `dans ${Progression.INTERVALLES[carte.boite]} jours`) : "aujourd'hui";
-      const bandeau = document.getElementById("retour-quiz");
-      bandeau.className = juste ? "ok" : "ko";
-      bandeau.innerHTML = `
-        <p class="${juste ? "msg-ok" : "msg-ko"}">${juste ? "Bravo !" : `Pas tout à fait : c'était « ${echapper(q.e.mot)} ».`}
-          <span class="petit">Prochaine révision de ce signe : ${prochain}.</span></p>
-        <button class="btn ${juste ? "btn-ok" : "btn-ko"}" id="suivant">${n + 1 < questions.length ? "Continuer" : "Voir le résultat"}</button>`;
-      document.getElementById("suivant").focus();
-      document.getElementById("suivant").onclick = () => { n++; afficher(); };
-    }));
-  };
-  afficher();
+  const questions = melanger(entrees).map((e, i) => ({ entree: e, poser: entete => (i % 2 ? qMotVideo : qVideoMot)(e, poolDe(e), entete) }));
+  serieQuestions({
+    titre, questions, retour, surtitre: "Quiz",
+    fin: (score, aRevoir) => finExo({ titre, score, total: questions.length, aRevoir, signes: entrees, retour, surtitre: "Quiz", libelleRetour,
+      rejouer: () => pageQuiz(source) })
+  });
 }
 
 // ---------------------------------------------------------------------
 // Révision intelligente
 // ---------------------------------------------------------------------
-function pageReviser() {
+function pageReviser(mode) {
+  if (mode === "cartes") return cartesRevision();
   const aReviser = Progression.aReviser();
   const boites = Progression.parBoite();
   const total = boites.reduce((s, x) => s + x, 0);
+  const difficiles = Progression.difficiles().map(entree).filter(Boolean);
   app.innerHTML = `
     <h1>Réviser</h1>
     <p class="hero-sous">Les signes que vous avez vus reviennent au bon moment : souvent quand vous les oubliez,
@@ -464,7 +420,16 @@ function pageReviser() {
       ${aReviser.length ? `
         <p class="score">${aReviser.length}</p>
         <p>signe${aReviser.length > 1 ? "s" : ""} à réviser aujourd'hui</p>
-        <a class="btn btn-grand" href="#/quiz/revision">Commencer la révision</a>` : total ? `
+        <div class="deux-facons">
+          <a class="facon" href="#/quiz/revision">
+            <strong>Quiz</strong>
+            <span class="petit">Choisir le bon mot ou la bonne vidéo parmi quatre.</span>
+          </a>
+          <a class="facon" href="#/reviser/cartes">
+            <strong>Cartes à noter soi-même</strong>
+            <span class="petit">Reconnaître le signe, ou le signer soi-même puis comparer à la vidéo. Vous dites si vous saviez.</span>
+          </a>
+        </div>` : total ? `
         <p class="score">✓</p>
         <p>Rien à réviser aujourd'hui. Revenez demain, ou apprenez de nouveaux signes !</p>
         <a class="btn" href="#/lecons">Apprendre de nouveaux signes</a>` : `
@@ -472,7 +437,205 @@ function pageReviser() {
         <p class="petit">Faites une leçon ou un quiz : les signes rencontrés seront ensuite proposés ici.</p>
         <a class="btn" href="#/lecons">Commencer une leçon</a>`}
     </div>
-    ${total ? `<h2>Où en sont vos signes</h2>${htmlBoites(boites)}` : ""}`;
+    ${difficiles.length ? `
+      <h2>Signes difficiles</h2>
+      <p class="petit">Ratés au moins ${Progression.SEUIL_DIFFICILE} fois : sur leur fiche, regardez-les au ralenti ou avec « Geste seul »,
+        lisez la description et comparez-les aux signes qui leur ressemblent. Ils quittent cette liste une fois bien sus.</p>
+      <div class="puces">${difficiles.map(e => `<a class="puce" href="#/mot/${encodeURIComponent(e.k)}">${echapper(e.mot)}</a>`).join("")}</div>
+      <p><a class="btn btn-second" href="#/quiz/difficiles">S'entraîner sur ces signes</a></p>` : ""}
+    ${total ? `<h2>Où en sont vos signes</h2>${htmlBoites(boites)}` : ""}
+    <p><a class="lien-plus" href="#/mes-signes">Mes signes et mon carnet →</a></p>`;
+}
+
+/**
+ * Cartes à noter soi-même : une carte sur deux montre la vidéo (« que veut dire ce signe ? »),
+ * l'autre le mot (« signez-le, puis comparez à la vidéo »). La personne choisit ensuite
+ * À revoir, Difficile, Bien ou Facile (Progression.evaluer).
+ */
+function cartesRevision() {
+  const file = Progression.aReviser().slice(0, 12).map(entree).filter(Boolean)
+    .map((e, i) => ({ e, sens: i % 2 ? "signer" : "reconnaitre", deja: false }));
+  if (!file.length) { location.hash = "#/reviser"; return; }
+  const page = pageCourante, travailles = [], aRevoir = [];
+  let faites = 0, sues = 0;
+  const delai = c => {
+    const b = c?.boite || 1, I = Progression.INTERVALLES;
+    return [0, Math.max(1, I[b]), I[Math.min(5, b + 1)], I[Math.min(5, b + 2)]];
+  };
+  const suivante = () => {
+    if (page !== pageCourante) return;
+    if (!file.length) {
+      return finExo({ titre: "Cartes", score: sues, total: faites, signes: travailles, aRevoir, retour: "#/reviser",
+        surtitre: "Réviser", libelleRetour: "Retour à Réviser", bravo: "Révision terminée",
+        rejouer: () => (Progression.aReviser().length ? cartesRevision() : (location.hash = "#/reviser")) });
+    }
+    const carte = file.shift(), { e, sens } = carte;
+    const jours = delai(Progression.carte(e.k));
+    const effet = ["revient aujourd'hui", `même boîte, revient ${quandFr(Progression.jour(jours[1]))}`, `revient ${quandFr(Progression.jour(jours[2]))}`, `revient ${quandFr(Progression.jour(jours[3]))}`];
+    app.innerHTML = `
+      <div class="quiz-tete">
+        <a class="quitter" href="#/reviser" title="Quitter la révision" aria-label="Quitter la révision">×</a>
+        <div class="progression-quiz"><span style="width:${(100 * faites) / (faites + file.length + 1)}%"></span></div>
+        <span class="quiz-compte">${file.length + 1} carte${file.length ? "s" : ""}</span>
+      </div>
+      <span class="surtitre">Réviser · Cartes</span>
+      <div class="carte-eval">
+        ${sens === "reconnaitre" ? `
+          <p class="consigne">Que veut dire ce signe ?</p>
+          <div id="zone-video"></div>
+          <p class="mot-revele" id="reponse" hidden>${echapper(e.mot)} <a class="petit" href="#/mot/${encodeURIComponent(e.k)}">voir la fiche</a></p>` : `
+          <p class="consigne">Signez « <strong>${echapper(e.mot)}</strong> », puis comparez à la vidéo.</p>
+          <p class="petit">Devant un miroir, ou en le faisant dans votre tête : forme de la main, emplacement, mouvement, visage.</p>
+          <div id="reponse" hidden><div id="zone-video"></div></div>`}
+        <button class="btn" id="montrer">${sens === "reconnaitre" ? "Voir la réponse" : "Voir la vidéo"}</button>
+        <div class="notes" id="notes" hidden role="group" aria-labelledby="question-note">
+          <p id="question-note" tabindex="-1"><strong>${sens === "reconnaitre" ? "L'aviez-vous reconnu ?" : "L'aviez-vous bien signé ?"}</strong></p>
+          <div class="notes-boutons">
+            ${Progression.NOTES.map((nom, i) => `<button class="btn-note note-${i}" data-note="${i}"><strong>${nom}</strong><span>${effet[i]}</span></button>`).join("")}
+          </div>
+        </div>
+      </div>`;
+    const video = () => {
+      const zone = document.getElementById("zone-video");
+      zone.innerHTML = htmlVideo(auHasard(e.videos), { label: sens === "reconnaitre" ? "Vidéo du signe à reconnaître" : `Vidéo du signe « ${e.mot} »`, entree: e });
+      brancherVitesses(zone);
+    };
+    if (sens === "reconnaitre") video();
+    document.getElementById("montrer").onclick = ev => {
+      document.getElementById("reponse").hidden = false;
+      if (sens === "signer") video();
+      ev.currentTarget.hidden = true;
+      document.getElementById("notes").hidden = false;
+      document.getElementById("question-note").focus();
+    };
+    app.querySelectorAll("[data-note]").forEach(b => (b.onclick = () => {
+      const note = +b.dataset.note;
+      Progression.evaluer(e.k, note); majCompteurs();
+      faites++;
+      travailles.push(e);
+      if (note >= 2) sues++;
+      if (note === 0) {
+        aRevoir.push(e);
+        // une carte « À revoir » revient une fois en fin de séance
+        if (!carte.deja) file.push({ ...carte, deja: true });
+      }
+      suivante();
+    }));
+  };
+  suivante();
+}
+
+// ---------------------------------------------------------------------
+// Mes signes : tous les signes rencontrés, par degré de mémorisation, et le carnet (étoile)
+// ---------------------------------------------------------------------
+const GROUPES_SIGNES = [
+  ["decouvert", "Découverts", "Vus depuis peu, ou ratés récemment (boîtes 1 et 2)."],
+  ["reconnu", "Reconnus", "Plusieurs bonnes réponses (boîtes 3 et 4)."],
+  ["maitrise", "Maîtrisés", "Bien sus : ils reviennent de loin en loin (boîte 5)."]
+];
+
+function pageMesSignes() {
+  const cartes = Progression.lire().cartes;
+  const carnet = Progression.carnet().map(entree).filter(Boolean).sort((a, b) => a.mot.localeCompare(b.mot, "fr"));
+  const groupes = Object.fromEntries(GROUPES_SIGNES.map(([id]) => [id, []]));
+  for (const [k, c] of Object.entries(cartes)) { const e = entree(k); if (e) groupes[Progression.niveau(c)].push(e); }
+  const puces = liste => `<div class="puces">${liste.sort((a, b) => a.mot.localeCompare(b.mot, "fr")).map(e => {
+    const dur = Progression.difficile(cartes[e.k]);
+    return `<a class="puce ${dur ? "puce-difficile" : ""}" href="#/mot/${encodeURIComponent(e.k)}">${echapper(e.mot)}${dur ? '<span class="visuellement-cache"> (signe difficile)</span>' : ""}</a>`;
+  }).join("")}</div>`;
+  app.innerHTML = `
+    <h1>Mes signes</h1>
+    <p class="hero-sous">Les signes que vous avez rencontrés, rangés selon vos révisions, et votre carnet :
+      les signes que vous avez marqués d'une étoile, dans les leçons ou le dictionnaire.</p>
+    <h2>Mon carnet <span class="compte-titre">${carnet.length}</span></h2>
+    ${carnet.length ? `${puces(carnet)}<p><a class="btn btn-second" href="#/quiz/carnet">Quiz sur mon carnet</a></p>`
+      : `<p class="petit">Touchez « ☆ Ajouter à mon carnet » sur la fiche d'un signe pour le garder ici. Depuis le dictionnaire,
+          « Apprendre ce signe » l'ajoute aussi à vos révisions.</p>`}
+    ${GROUPES_SIGNES.map(([id, nom, desc]) => `
+      <h2>${nom} <span class="compte-titre">${groupes[id].length}</span></h2>
+      <p class="petit">${desc}</p>
+      ${groupes[id].length ? puces(groupes[id]) : `<p class="petit vide">Aucun pour l'instant.</p>`}`).join("")}
+    ${Object.keys(cartes).length ? `<p class="petit">Les signes marqués en pointillés sont difficiles pour vous : ratés au moins ${Progression.SEUIL_DIFFICILE} fois.</p>` : ""}`;
+}
+
+/** Bouton étoile « carnet », sur les fiches (leçon et dictionnaire). */
+const boutonCarnet = k => {
+  const dedans = Progression.dansCarnet(k);
+  return `<button class="btn btn-second btn-carnet" data-carnet="${echapper(k)}" aria-pressed="${dedans}">${dedans ? "★ Dans mon carnet" : "☆ Ajouter à mon carnet"}</button>`;
+};
+document.addEventListener("click", ev => {
+  const b = ev.target.closest(".btn-carnet");
+  if (!b) return;
+  const dedans = Progression.basculerCarnet(b.dataset.carnet);
+  b.setAttribute("aria-pressed", dedans);
+  b.textContent = dedans ? "★ Dans mon carnet" : "☆ Ajouter à mon carnet";
+});
+
+/** Signes qui se ressemblent (même forme de main, même emplacement, d'après les descriptions). */
+function signesProches(e, n = 6) {
+  const D = window.DESCRIPTIONS || {}, d = D[e.k];
+  const sure = x => x && !x.erreur && (x.verifiee || (x.taillePx >= 45 && x.formeSure >= 0.6));
+  if (!sure(d) || !d.emplacement) return [];
+  return Dico.entrees.filter(x => x !== e && sure(D[x.k]) && D[x.k].forme === d.forme && D[x.k].emplacement === d.emplacement
+    && D[x.k].mains === d.mains && !memeSens(x, e)).slice(0, n);
+}
+function htmlProches(e) {
+  const proches = signesProches(e);
+  return proches.length ? `
+    <div class="signes-proches">
+      <strong>Signes qui se ressemblent</strong>
+      <p class="petit">Même forme de main et même emplacement, d'après les descriptions : regardez ce qui change (mouvement, visage…).</p>
+      <div class="puces">${proches.map(x => `<a class="puce" href="#/mot/${encodeURIComponent(x.k)}">${echapper(x.mot)}</a>`).join("")}</div>
+    </div>` : "";
+}
+const htmlDifficile = e => Progression.difficile(Progression.carte(e.k)) ? `
+  <p class="note-difficile"><strong>Signe difficile pour vous</strong> (raté ${Progression.carte(e.k).echecs} fois) : regardez-le à 0,5×
+    ou avec « Geste seul », lisez la description, et comparez-le aux signes qui lui ressemblent.</p>` : "";
+
+// ---------------------------------------------------------------------
+// Série affichée selon le réglage : jours (par défaut), semaines, ou masquée
+// ---------------------------------------------------------------------
+function serieAffichee() {
+  const mode = Reglages.serie;
+  if (mode === "masquee") return null;
+  const n = mode === "semaines" ? Progression.semaines() : Progression.serie();
+  return { n, mode, texte: mode === "semaines" ? `semaine${n > 1 ? "s" : ""} d'affilée` : `jour${n > 1 ? "s" : ""} d'affilée`, court: mode === "semaines" ? "sem." : "j" };
+}
+/** Questions de la semaine (7 derniers jours) : un encouragement par les faits quand la série est masquée. */
+function questionsSemaine() {
+  const j = Progression.lire().journal;
+  let n = 0;
+  for (let i = 0; i < 7; i++) n += (j[Progression.jour(-i)]?.q || 0);
+  return n;
+}
+
+function htmlCarteSerie() {
+  const e = Progression.etatSerie(), mode = Reglages.serie, reprise = Progression.repriseProposee();
+  const prochain = Progression.PALIERS.find(p => e.meilleure < p);
+  const semaines = mode === "semaines";
+  const n = semaines ? Progression.semaines() : e.jours;
+  return `
+    <div class="carte-serie">
+      ${mode === "masquee" ? `<p><strong>Série masquée.</strong> <span class="petit">Vous pouvez la réafficher ci-dessous.</span></p>` : `
+      <p class="serie-chiffre"><span class="carte-icone" style="--c:var(--chaud)">${icone("flamme")}</span>
+        <strong>${n}</strong> ${semaines ? `semaine${n > 1 ? "s" : ""}` : `jour${n > 1 ? "s" : ""}`} d'affilée</p>
+      <p class="petit">${e.aujourdhui ? "Aujourd'hui est compté : à demain !" : n ? "Une activité aujourd'hui prolonge la série." : "Une activité suffit pour commencer une série."}</p>`}
+      <ul class="serie-regles">
+        <li>Une seule activité suffit pour compter la journée : une question, une leçon ou un exercice.</li>
+        <li>Tous les ${Progression.REPOS_TOUS_LES} jours d'activité, la série gagne un <strong>jour de repos</strong> (${Progression.REPOS_MAX} au plus) :
+          un jour manqué est alors couvert tout seul. En réserve : <strong>${e.repos}</strong>.${e.couverts.length ? ` Déjà utilisés : ${e.couverts.length}.` : ""}</li>
+        <li>Rien n'est payant, et une série perdue depuis peu peut être reprise gratuitement une fois par mois.</li>
+      </ul>
+      ${reprise ? `
+        <div class="reprise-serie">
+          <p>Votre série de <strong>${reprise.serie} jours</strong> s'est arrêtée le ${jourFr(reprise.manques[0])}. Vous pouvez la reprendre.</p>
+          <button class="btn" id="reprendre-serie">Reprendre ma série</button>
+        </div>` : ""}
+      <div class="paliers" aria-label="Paliers de la meilleure série">
+        ${Progression.PALIERS.map(p => `<span class="palier ${e.meilleure >= p ? "atteint" : ""}">${e.meilleure >= p ? "✓ " : ""}${p} jours</span>`).join("")}
+      </div>
+      <p class="petit">Meilleure série : ${e.meilleure} jour${e.meilleure > 1 ? "s" : ""}${prochain ? ` · prochain palier : ${prochain} jours` : " · tous les paliers sont atteints"}.</p>
+    </div>`;
 }
 
 function htmlBoites(boites) {
@@ -745,8 +908,12 @@ function pageProgression() {
       <div class="stat"><span class="stat-val">${appris}/${TOUS_LES_SIGNES.length}</span><span>signes appris (${vus} vus)</span></div>
       <div class="stat"><span class="stat-val">${Progression.aReviser().length}</span><span>à réviser aujourd'hui</span></div>
       <div class="stat"><span class="stat-val">${taux} %</span><span>de bonnes réponses (${p.quiz.total} questions)</span></div>
-      <div class="stat"><span class="stat-val">${Progression.serie()}</span><span>jour(s) d'affilée</span></div>
+      ${(s => s ? `<div class="stat"><span class="stat-val">${s.n}</span><span>${s.texte}</span></div>`
+        : `<div class="stat"><span class="stat-val">${questionsSemaine()}</span><span>questions ces 7 derniers jours</span></div>`)(serieAffichee())}
     </div>
+    <p><a class="lien-plus" href="#/mes-signes">Mes signes et mon carnet →</a></p>
+    <h2>Régularité</h2>
+    ${htmlCarteSerie()}
     ${vus ? `<h2>Mémorisation</h2>${htmlBoites(Progression.parBoite())}` : ""}
     <h2>Par thème</h2>
     <div class="grille">${THEMES.map(carteTheme).join("")}</div>
@@ -766,11 +933,29 @@ function pageProgression() {
       </div>
       <span class="petit">« Sombre doux » : un gris-vert reposant pour le soir, sans noir pur.</span>
     </fieldset>
+    <fieldset class="reglage reglage-theme">
+      <legend><strong>Série</strong></legend>
+      <div class="choix-theme">
+        ${[["jours", "En jours"], ["semaines", "En semaines"], ["masquee", "Masquée"]].map(([v, nom]) => `
+          <label><input type="radio" name="serie" value="${v}" ${Reglages.serie === v ? "checked" : ""}><span>${nom}</span></label>`).join("")}
+      </div>
+      <span class="petit">« En semaines » : une activité par semaine suffit. « Masquée » : plus de série affichée, seulement vos chiffres.</span>
+    </fieldset>
     <h2 id="sauvegarde">Sauvegarde</h2>
     ${htmlSauvegarde()}
     <button class="btn btn-second" id="reset">Réinitialiser ma progression</button>`;
   document.getElementById("opt-gaucher").onchange = basculerGaucher;
   app.querySelectorAll('input[name="theme"]').forEach(r => (r.onchange = () => { Reglages.changer("theme", r.value); appliquerReglages(); }));
+  app.querySelectorAll('input[name="serie"]').forEach(r => (r.onchange = () => {
+    Reglages.changer("serie", r.value); majCompteurs();
+    app.querySelector(".carte-serie").outerHTML = htmlCarteSerie();
+    brancherReprise();
+  }));
+  const brancherReprise = () => {
+    const b = document.getElementById("reprendre-serie");
+    if (b) b.onclick = () => { Progression.reprendreSerie(); majCompteurs(); pageProgression(); document.querySelector(".carte-serie")?.scrollIntoView(); };
+  };
+  brancherReprise();
   brancherSauvegarde();
   if (location.hash.endsWith("/sauvegarde")) document.getElementById("sauvegarde").scrollIntoView();
   document.getElementById("reset").onclick = () => {
@@ -950,7 +1135,9 @@ function afficherPage(page, p1, p2) {
     case "theme": return pageTheme(p1);
     case "signe": return pageSigne(p1, p2);
     case "quiz": return pageQuiz(p1);
-    case "reviser": return pageReviser();
+    case "reviser": return pageReviser(p1);
+    case "mes-signes": return pageMesSignes();
+    case "qui-signe": return pageQuiSigne();
     case "alphabet": return pageAlphabet(p1);
     case "progression": return pageProgression();
     case "compte": return pageCompte(p1);

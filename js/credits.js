@@ -52,7 +52,8 @@ function pageCredits() {
 
     <section>
       <h2>Les personnes qui signent</h2>
-      <p class="petit">${videos.length} vidéos, par ${auteurs.length} auteurs et autrices. L'auteur et la licence sont aussi indiqués sous chaque vidéo.</p>
+      <p class="petit">${videos.length} vidéos, par ${auteurs.length} auteurs et autrices. L'auteur et la licence sont aussi indiqués sous chaque vidéo.
+        La page <a href="#/qui-signe">Qui signe ?</a> présente ces personnes et leurs signes.</p>
       <div class="grille-credits">
         ${auteurs.map(a => `
           <div class="credit-carte">
@@ -136,4 +137,60 @@ function pageCredits() {
           <td><a href="${echapper(l.page)}" target="_blank" rel="noopener">Commons ↗</a></td></tr>`).join("")}</tbody>
       </table></div>`;
   });
+}
+
+// ---------------------------------------------------------------------
+// « Qui signe ? » : les personnes qu'on voit dans les vidéos, et leurs signes sur ce site.
+// Le site ne dit pas si une personne est sourde ou entendante : cette information n'accompagne
+// pas les vidéos, et ce n'est pas à lui de la deviner.
+// ---------------------------------------------------------------------
+function pageQuiSigne() {
+  const auteurs = auteursVideos();
+  const signes = new Map();
+  for (const e of Dico.entrees) for (const v of e.videos) {
+    const nom = nomAuteur(v.auteur);
+    if (!signes.has(nom)) signes.set(nom, new Map());
+    signes.get(nom).set(e.k, e);
+  }
+  const ext = (url, texte) => `<a href="${url}" target="_blank" rel="noopener">${texte}</a>`;
+  app.innerHTML = `
+    <article class="page-texte qui-signe">
+      <h1>Qui signe ?</h1>
+      <p class="hero-sous">Toutes les vidéos du site montrent de vraies personnes, qui ont filmé leurs signes et les ont
+        partagés sous licence libre. Leur nom est écrit sous chaque vidéo : il mène ici.</p>
+      <div class="grille-credits">
+        ${auteurs.map(a => {
+          const liste = [...(signes.get(a.nom) || new Map()).values()].sort((x, y) => x.mot.localeCompare(y.mot, "fr"));
+          return `
+          <div class="credit-carte">
+            <strong>${echapper(a.nom)}</strong>
+            <span class="petit">${a.n} vidéo${a.n > 1 ? "s" : ""} · ${[...a.sources].map(echapper).join(", ")} · ${[...a.licences].map(lienLicence).join(", ")}</span>
+            ${liste.length ? `<details><summary>Voir ${liste.length > 1 ? `ses ${liste.length} signes` : "son signe"}</summary>
+              <div class="puces">${liste.map(e => `<a class="puce" href="#/mot/${encodeURIComponent(e.k)}">${echapper(e.mot)}</a>`).join("")}</div></details>` : ""}
+          </div>`;
+        }).join("")}
+      </div>
+
+      <h2>Ce que le site ne sait pas</h2>
+      <p>Le site n'indique pas si une personne qui signe est sourde ou entendante : cette information n'accompagne pas
+        les vidéos, et il ne lui revient pas de la deviner. Vous signez dans ces vidéos et souhaitez qu'elle figure ici,
+        avec un lien vers votre page ? Ou au contraire voir votre nom retiré ? Écrivez sur
+        ${ext(`https://github.com/${echapper(CONFIG_SITE.depotGithub || "AnaisBZR/signes-en-main")}/issues`, "la page GitHub du projet")}.</p>
+
+      <h2>Ce site, et ses limites</h2>
+      <p>Signes en main est un projet personnel, gratuit et sans publicité. Les vidéos viennent de personnes qui signent ;
+        les leçons, les exercices et les textes, eux, <strong>n'ont pas encore été relus par des personnes sourdes ni par
+        des enseignants de LSF</strong>. Cette relecture fait partie des prochaines étapes.</p>
+
+      <h2>Apprendre avec des personnes sourdes</h2>
+      <p>Le site aide à retenir des signes ; il ne remplace pas un cours, ni la rencontre avec des personnes sourdes,
+        qui font vivre la langue. Pour aller plus loin :</p>
+      <ul>
+        <li>${ext("https://www.ivt.fr/", "International Visual Theatre (IVT)")}, à Paris : théâtre, cours de LSF et ressources ;</li>
+        <li>${ext("https://www.signesdesens.org/", "Signes de Sens")} : association qui crée des ressources et des formations en LSF ;</li>
+        <li>${ext("https://www.fnsf.org/", "Fédération nationale des sourds de France (FNSF)")} : pour trouver les associations de personnes sourdes près de chez vous,
+          qui proposent souvent des cours.</li>
+      </ul>
+      <p class="petit">Les noms et licences de chaque fichier sont aussi sur la page <a href="#/credits">Crédits et licences</a>.</p>
+    </article>`;
 }

@@ -182,7 +182,7 @@ const directions = html => html.replace(/\bsa (droite|gauche)\b/g, 'votre <span 
 /** Bouton « Gaucher » : retourne vidéos et photos comme dans un miroir (voir basculerGaucher). */
 const boutonGaucher = (classe = "") => `
   <button class="btn-gaucher ${classe}" aria-pressed="${Reglages.gaucher}"
-    title="Retourner les vidéos comme dans un miroir, pour signer de la main gauche">Mode gaucher</button>`;
+    title="Retourner les vidéos comme dans un miroir, pour signer de la main gauche">Miroir (gaucher)</button>`;
 
 /**
  * Sources d'une vidéo Wikimedia : l'original (WebM), puis la version MP4 que Wikimedia
@@ -198,56 +198,162 @@ function sourcesVideo(url) {
   return `${leger ? `<source src="${echapper(leger)}" type='video/webm; codecs="vp9"'>` : ""}<source src="${echapper(url)}" type="video/webm">${mp4 ? `<source src="${echapper(mp4)}" type="video/mp4">` : ""}`;
 }
 
-/** Lecteur vidéo réutilisable (vraie vidéo LSF + crédits). label : ce que lit un lecteur d'écran. */
-function htmlVideo(v, { autoplay = true, label = "Vidéo du signe" } = {}) {
-  // En mode gaucher, l'image est retournée : les commandes du navigateur le seraient aussi
-  // (barre de temps à l'envers), on les remplace donc par les nôtres (.video-lecture).
-  const gaucher = Reglages.gaucher;
+/**
+ * Lecteur d'étude, le même partout (fiche, leçon, quiz, accueil). Les commandes sont sous la
+ * vidéo, jamais par-dessus : le visage et les mains de la personne qui signe restent visibles.
+ *  - lecture/pause, barre de temps, vitesses 0,5× · 0,75× · 1× ;
+ *  - image par image (◀ ▶), boucle activée par défaut ;
+ *  - « Geste seul » : boucle sur le moment du signe, repéré par l'analyse des vidéos ;
+ *  - « Boucler un passage » : début et fin choisis à l'image près ;
+ *  - au clavier, sur la vidéo : Espace lecture/pause, ← → image par image.
+ * label : ce que lit un lecteur d'écran. entree : le signe (pour « Geste seul »).
+ */
+function htmlVideo(v, { autoplay = true, label = "Vidéo du signe", entree = null } = {}) {
   // Mouvements réduits demandés par l'appareil : pas de lecture automatique, on lance soi-même.
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) autoplay = false;
+  const geste = entree && typeof segmentGeste === "function" ? segmentGeste(entree, v) : null;
   return `
     <div class="video-lsf">
-      <video ${autoplay ? "autoplay" : ""} muted loop playsinline ${gaucher ? "" : "controls"} preload="metadata"
-        aria-label="${echapper(label)}" data-page="${echapper(v.page)}">${sourcesVideo(v.url)}</video>
+      <video ${autoplay ? "autoplay" : ""} muted loop playsinline preload="metadata" tabindex="0"
+        aria-label="${echapper(label)}" data-page="${echapper(v.page)}"
+        ${geste ? `data-geste="${geste.debut.toFixed(2)}-${geste.fin.toFixed(2)}"` : ""}>${sourcesVideo(v.url)}</video>
       <div class="video-barre">
         <div class="video-lecture">
           <button class="lire" aria-label="${autoplay ? "Pause" : "Lire"}">${autoplay ? "❚❚" : "▶"}</button>
           <input type="range" min="0" max="1000" value="0" step="1" aria-label="Position dans la vidéo">
         </div>
-        <div class="vitesses video-vitesses">
-          <button data-v="0.5" aria-pressed="false" aria-label="Vitesse 0,5">0,5×</button><button data-v="0.75" aria-pressed="false" aria-label="Vitesse 0,75">0,75×</button><button data-v="1" class="actif" aria-pressed="true" aria-label="Vitesse normale">1×</button>
+        <div class="video-outils">
+          <div class="vitesses video-vitesses" role="group" aria-label="Vitesse">
+            <button data-v="0.5" aria-pressed="false" aria-label="Vitesse 0,5 (lent)">0,5×</button><button data-v="0.75" aria-pressed="false" aria-label="Vitesse 0,75">0,75×</button><button data-v="1" class="actif" aria-pressed="true" aria-label="Vitesse normale">1×</button>
+          </div>
+          <div class="vitesses video-images" role="group" aria-label="Image par image">
+            <button data-pas="-1" aria-label="Image précédente">◀</button><button data-pas="1" aria-label="Image suivante">▶</button>
+          </div>
+          <button class="btn-outil btn-boucle" aria-pressed="true">Boucle</button>
+          ${geste ? `<button class="btn-outil btn-geste" aria-pressed="false" title="Revoir en boucle le moment du signe, sans l'attente avant et après">Geste seul</button>` : ""}
+          ${boutonGaucher()}
         </div>
-        ${boutonGaucher()}
+        <details class="video-plus">
+          <summary>Boucler un passage</summary>
+          <p class="petit">Arrêtez la vidéo au début du passage à revoir (avec ◀ ▶ pour être précis), puis touchez « Début ici » ; faites de même pour la fin.</p>
+          <div class="hero-actions">
+            <button class="btn btn-second btn-petit" data-ab="a">Début ici</button>
+            <button class="btn btn-second btn-petit" data-ab="b">Fin ici</button>
+            <button class="btn btn-second btn-petit" data-ab="effacer">Toute la vidéo</button>
+          </div>
+          <p class="petit ab-etat" aria-live="polite"></p>
+          <p class="petit">Au clavier, sur la vidéo : <kbd>Espace</kbd> lecture ou pause, <kbd>←</kbd> <kbd>→</kbd> image par image.</p>
+        </details>
         <span class="video-credit">
-          ${echapper(v.auteur)} · ${echapper(v.source)} ·
+          <a href="#/qui-signe">${echapper(v.auteur)}</a> · ${echapper(v.source)} ·
           <a href="${echapper(v.page)}" target="_blank" rel="noopener">${echapper(v.licence || "licence")}</a>
         </span>
       </div>
     </div>`;
 }
 
+/** Durée d'une image : 25 images par seconde, ajustée en regardant la vidéo jouer (si possible). */
+const IMAGE_PAR_DEFAUT = 1 / 25;
+const secondes = t => `${t.toFixed(2).replace(".", ",")} s`;
+
+/** Branche les commandes d'un lecteur créé par htmlVideo (le nom vient de la première version). */
 function brancherVitesses(zone) {
   const video = zone.querySelector("video");
-  zone.querySelectorAll(".video-vitesses button").forEach(b => (b.onclick = () => {
+  if (!video) return;
+  const boutonsV = [...zone.querySelectorAll(".video-vitesses button")];
+  boutonsV.forEach(b => (b.onclick = () => {
     video.playbackRate = parseFloat(b.dataset.v);
-    zone.querySelectorAll(".video-vitesses button").forEach(x => { x.classList.toggle("actif", x === b); x.setAttribute("aria-pressed", String(x === b)); });
+    boutonsV.forEach(x => { x.classList.toggle("actif", x === b); x.setAttribute("aria-pressed", String(x === b)); });
   }));
-  // Commandes maison (mode gaucher) : lecture/pause et barre de temps
+
+  // Lecture/pause et barre de temps
   const lire = zone.querySelector(".video-lecture .lire"), barre = zone.querySelector(".video-lecture input");
-  if (!lire) return;
   const majBouton = () => {
     lire.textContent = video.paused ? "▶" : "❚❚";
     lire.setAttribute("aria-label", video.paused ? "Lire" : "Pause");
   };
   const basculer = () => (video.paused ? video.play().catch(() => {}) : video.pause());
   lire.onclick = basculer;
-  video.addEventListener("click", () => { if (!video.controls) basculer(); });
+  video.addEventListener("click", basculer);
   video.addEventListener("play", majBouton);
   video.addEventListener("pause", majBouton);
-  video.addEventListener("timeupdate", () => {
+  video.addEventListener("ended", majBouton);
+  const majBarre = () => {
     if (video.duration && document.activeElement !== barre) barre.value = Math.round((1000 * video.currentTime) / video.duration);
-  });
+  };
+  video.addEventListener("timeupdate", majBarre);
+  video.addEventListener("seeked", majBarre);
   barre.oninput = () => { if (video.duration) video.currentTime = (barre.value / 1000) * video.duration; };
+
+  // Image par image
+  let image = IMAGE_PAR_DEFAUT;
+  const pas = n => {
+    video.pause();
+    const fin = video.duration || Infinity;
+    video.currentTime = Math.min(fin, Math.max(0, video.currentTime + n * image));
+  };
+  zone.querySelectorAll(".video-images button").forEach(b => (b.onclick = () => pas(+b.dataset.pas)));
+  video.addEventListener("keydown", ev => {
+    if (ev.key === " " || ev.key === "Enter") { ev.preventDefault(); basculer(); }
+    else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") { ev.preventDefault(); pas(ev.key === "ArrowLeft" ? -1 : 1); }
+  });
+
+  // Boucle, « Geste seul » et passage choisi : un seul segment à la fois
+  const bBoucle = zone.querySelector(".btn-boucle"), bGeste = zone.querySelector(".btn-geste");
+  const etatAB = zone.querySelector(".ab-etat");
+  const geste = video.dataset.geste ? video.dataset.geste.split("-").map(Number) : null;
+  let seg = null, a = null;
+  const majSegment = () => {
+    bGeste?.setAttribute("aria-pressed", String(!!seg && !!seg.geste));
+    if (etatAB) etatAB.textContent = seg && !seg.geste ? `Passage en boucle : de ${secondes(seg.debut)} à ${secondes(seg.fin)}.`
+      : a != null ? `Début choisi à ${secondes(a)} : choisissez maintenant la fin.` : "";
+  };
+  const choisir = s => {
+    seg = s;
+    majSegment();
+    if (seg) { video.currentTime = seg.debut; if (video.paused) video.play().catch(() => {}); }
+  };
+  bBoucle.onclick = () => {
+    video.loop = !video.loop;
+    bBoucle.setAttribute("aria-pressed", String(video.loop));
+  };
+  if (bGeste) bGeste.onclick = () => choisir(seg?.geste ? null : { debut: geste[0], fin: geste[1], geste: true });
+  zone.querySelectorAll("[data-ab]").forEach(b => (b.onclick = () => {
+    const t = video.currentTime;
+    if (b.dataset.ab === "a") { a = t; seg = null; majSegment(); }
+    else if (b.dataset.ab === "b") {
+      const debut = a ?? 0;
+      if (t - debut < 0.1) { etatAB.textContent = "La fin doit être après le début : avancez un peu la vidéo."; return; }
+      a = null;
+      choisir({ debut, fin: t });
+    } else { a = null; choisir(null); }
+  }));
+  // Garder la lecture dans le segment, à l'image près quand le navigateur le permet
+  const surveiller = t => {
+    if (!seg || video.paused) return;
+    if (t >= seg.fin) {
+      if (video.loop) video.currentTime = seg.debut;
+      else { video.pause(); video.currentTime = seg.fin; }
+    } else if (t < seg.debut - 0.05) video.currentTime = seg.debut;
+  };
+  if ("requestVideoFrameCallback" in video) {
+    let avant = null;
+    const chaqueImage = (_, m) => {
+      surveiller(m.mediaTime);
+      // durée réelle d'une image, mesurée entre deux images affichées
+      if (avant && m.presentedFrames > avant.presentedFrames) {
+        const d = (m.mediaTime - avant.mediaTime) / (m.presentedFrames - avant.presentedFrames);
+        if (d > 0.01 && d < 0.1) image = d;
+      }
+      avant = m;
+      if (video.isConnected) video.requestVideoFrameCallback(chaqueImage);
+    };
+    video.requestVideoFrameCallback(chaqueImage);
+  }
+  // filet de sécurité (navigateurs sans rVFC, onglet en arrière-plan) : moins précis, mais toujours là
+  video.addEventListener("timeupdate", () => surveiller(video.currentTime));
+  // Sans boucle, une vidéo terminée repart du début du segment
+  video.addEventListener("play", () => { if (seg && (video.currentTime >= seg.fin || video.currentTime < seg.debut)) video.currentTime = seg.debut; });
 }
 
 function pageMot(k) {
@@ -272,7 +378,13 @@ function pageMot(k) {
         <h1>${echapper(e.mot)}</h1>
         <p class="hero-sous">Regardez le signe plusieurs fois, au ralenti si besoin, puis reproduisez-le face à un miroir.
         Observez la forme de la main, son mouvement, son emplacement et l'expression du visage.</p>
+        ${htmlDifficile(e)}
         ${htmlDescription(e)}
+        <div class="hero-actions actions-fiche">
+          <button class="btn" id="btn-revision"></button>
+          ${boutonCarnet(e.k)}
+        </div>
+        ${htmlProches(e)}
         ${htmlSignaler(e)}
         ${liensExternes(e.mot)}
         <div class="nav-signes">
@@ -289,9 +401,19 @@ function pageMot(k) {
 
   const zone = document.getElementById("zone-video");
   let actuelle = 0;
-  const montrer = n => { actuelle = n; zone.innerHTML = htmlVideo(e.videos[n], { label: `Vidéo du signe « ${e.mot} »` }); brancherVitesses(zone); };
+  const montrer = n => { actuelle = n; zone.innerHTML = htmlVideo(e.videos[n], { label: `Vidéo du signe « ${e.mot} »`, entree: e }); brancherVitesses(zone); };
   montrer(0);
   brancherSignaler(app, e, () => e.videos[actuelle].page);
+  // « Apprendre ce signe » : le signe du dictionnaire entre dans les révisions
+  const bRev = document.getElementById("btn-revision");
+  const majRev = (vient = false) => {
+    const c = Progression.carte(e.k);
+    bRev.textContent = !c ? "Apprendre ce signe" : vient ? "✓ Ajouté : il revient dans « Réviser »" : `Dans vos révisions · boîte ${c.boite}/5`;
+    bRev.disabled = !!c;
+    bRev.title = c ? "" : "Ajouter ce signe à vos révisions : il reviendra au bon moment";
+  };
+  bRev.onclick = () => { Progression.ajouterRevision(e.k); majCompteurs(); majRev(true); };
+  majRev();
   app.querySelectorAll(".signeurs .puce").forEach(b => (b.onclick = () => {
     app.querySelectorAll(".signeurs .puce").forEach(x => x.classList.toggle("actif", x === b));
     montrer(+b.dataset.n);

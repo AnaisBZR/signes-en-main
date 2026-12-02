@@ -79,3 +79,23 @@ test("le rappel de sauvegarde n'apparaît qu'après quelques signes, et dispara�
   S.noterExport();
   assert.equal(S.conseillee(), false);
 });
+
+test("échecs, carnet et reprises de série survivent à la sauvegarde et à la fusion", () => {
+  const a = chargerSite();
+  for (let i = 0; i < 4; i++) a.Progression.repondre("chat", false);
+  a.Progression.basculerCarnet("velo");
+  const p = a.Progression.lire(); p.reprises = ["2026-11-20"]; a.Progression.sauver(p);
+  const s = brut(a.Sauvegarde.creer());
+  const b = chargerSite();
+  b.Progression.repondre("chat", false);
+  b.Progression.basculerCarnet("chien");
+  b.Sauvegarde.restaurer(s, "fusionner");
+  const r = b.Progression.lire();
+  assert.equal(r.cartes.chat.echecs, 4, "compteur d'échecs : le plus grand des deux");
+  assert.deepEqual(Object.keys(r.carnet).sort(), ["chien", "velo"]);
+  assert.deepEqual(r.reprises, ["2026-11-20"]);
+  // une sauvegarde abîmée ne fait pas entrer n'importe quoi
+  const v = b.Sauvegarde.verifier({ ...s, progression: { ...s.progression, carnet: { ok: "2026-01-01", ko: "hier" }, reprises: ["pas une date", "2026-01-02"] } });
+  assert.deepEqual(v.progression.carnet, { ok: "2026-01-01" });
+  assert.deepEqual(v.progression.reprises, ["2026-01-02"]);
+});

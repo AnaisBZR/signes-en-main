@@ -118,6 +118,8 @@ const Progression = {
       const p = JSON.parse(localStorage.getItem(this.CLE));
       if (!p || !p.cartes) return this.vide();
       p.journal ||= {}; // progressions enregistrées avant le journal
+      p.carnet ||= {};
+      p.reprises ||= [];
       return p;
     } catch {
       return this.vide();
@@ -125,7 +127,9 @@ const Progression = {
   },
   // journal : pour chaque jour, q = questions, j = bonnes réponses, n = nouveaux signes vus,
   // a = signes appris, x = exercices sans signe précis (épeler, phrases…)
-  vide() { return { cartes: {}, quiz: { bonnes: 0, total: 0 }, jours: [], journal: {} }; },
+  // carnet : signes mis de côté avec l'étoile (signe -> date) ;
+  // reprises : jours manqués « rattrapés » gratuitement pour garder la série (voir etatSerie).
+  vide() { return { cartes: {}, quiz: { bonnes: 0, total: 0 }, jours: [], journal: {}, carnet: {}, reprises: [] }; },
   sauver(p) {
     try { localStorage.setItem(this.CLE, JSON.stringify(p)); } catch { /* navigation privée */ }
     signalerChangement();
@@ -175,6 +179,7 @@ const Progression = {
     } else {
       c.boite = 1;
       c.prochaine = this.jour();
+      c.echecs = (c.echecs || 0) + 1;
     }
     p.quiz.total++;
     if (juste) p.quiz.bonnes++;
@@ -183,6 +188,72 @@ const Progression = {
     if (!avant && this.appris(c)) jr.a++;
     this.sauver(p);
     return c;
+  },
+
+  // Auto-évaluation (page Réviser, cartes) : la personne dit elle-même si elle savait.
+  //  0 « À revoir » -> boîte 1, revient aujourd'hui ;  1 « Difficile » -> même boîte ;
+  //  2 « Bien » -> boîte suivante ;                      3 « Facile » -> deux boîtes plus loin.
+  NOTES: ["À revoir", "Difficile", "Bien", "Facile"],
+  evaluer(k, note) {
+    const p = this.lire();
+    const jr = this.noterActivite(p);
+    if (!p.cartes[k]) jr.n++;
+    const c = p.cartes[k] ||= { boite: 1, prochaine: this.jour(), appris: false, vues: 0, justes: 0 };
+    const avant = this.appris(c);
+    c.vues++;
+    if (note <= 0) {
+      c.boite = 1;
+      c.prochaine = this.jour();
+      c.echecs = (c.echecs || 0) + 1;
+    } else {
+      if (note >= 2) c.justes++;
+      c.boite = Math.min(5, c.boite + (note >= 3 ? 2 : note === 2 ? 1 : 0));
+      // « Difficile » ne fait pas avancer, mais repousse au moins à demain
+      c.prochaine = this.jour(Math.max(1, this.INTERVALLES[c.boite]));
+    }
+    jr.q++;
+    if (note >= 2) jr.j++;
+    if (!avant && this.appris(c)) jr.a++;
+    this.sauver(p);
+    return c;
+  },
+
+  /** « Ajouter à mes révisions » depuis le dictionnaire : le signe revient dès aujourd'hui. */
+  ajouterRevision(k) {
+    const p = this.lire();
+    if (p.cartes[k]) return p.cartes[k];
+    this.noterActivite(p).n++;
+    const c = (p.cartes[k] = { boite: 1, prochaine: this.jour(), appris: false, vues: 0, justes: 0 });
+    this.sauver(p);
+    return c;
+  },
+
+  // --- Carnet : les signes marqués d'une étoile ---
+  dansCarnet(k) { return !!this.lire().carnet[k]; },
+  basculerCarnet(k) {
+    const p = this.lire();
+    if (p.carnet[k]) delete p.carnet[k]; else p.carnet[k] = this.jour();
+    this.sauver(p);
+    return !!p.carnet[k];
+  },
+  carnet() { return Object.keys(this.lire().carnet); },
+
+  // --- Signes difficiles : ratés souvent (4 fois ou plus) et pas encore bien sus ---
+  SEUIL_DIFFICILE: 4,
+  difficile(c) { return !!c && (c.echecs || 0) >= this.SEUIL_DIFFICILE && c.boite < 4; },
+  difficiles() {
+    return Object.entries(this.lire().cartes).filter(([, c]) => this.difficile(c))
+      .sort((a, b) => b[1].echecs - a[1].echecs).map(([k]) => k);
+  },
+
+  /** « Mes signes » : découvert (boîtes 1-2), reconnu (3-4) ou maîtrisé (5). */
+  niveau(c) { return !c ? null : c.boite >= 5 ? "maitrise" : c.boite >= 3 ? "reconnu" : "decouvert"; },
+
+  /** Prochaine date de révision parmi ces signes (après aujourd'hui), et combien y reviennent. */
+  prochaineRevision(cles) {
+    const auj = this.jour(), cartes = this.lire().cartes;
+    const dates = cles.map(k => cartes[k]?.prochaine).filter(d => d && d > auj).sort();
+    return dates.length ? { date: dates[0], n: dates.filter(d => d === dates[0]).length } : null;
   },
 
   /** Signes à réviser aujourd'hui (les plus en retard d'abord). */
@@ -198,11 +269,83 @@ const Progression = {
     for (const c of Object.values(this.lire().cartes)) n[c.boite]++;
     return n;
   },
-  serie() {
-    const jours = new Set(this.lire().jours);
-    let n = 0;
-    while (jours.has(this.jour(-n))) n++;
+  // ---------------------------------------------------------------------
+  // Série de jours, version bienveillante :
+  //  - une seule activité (une question, une leçon, un exercice) suffit pour compter la journée ;
+  //  - la série ne se perd pas avant la fin de la journée ;
+  //  - tous les 7 jours d'activité, la série gagne un jour de repos (2 au plus) : un jour manqué
+  //    est alors couvert tout seul. Rien n'est jamais payant ;
+  //  - une série cassée depuis peu peut être reprise gratuitement, une fois par mois (reprendreSerie).
+  // ---------------------------------------------------------------------
+  REPOS_TOUS_LES: 7,
+  REPOS_MAX: 2,
+  PALIERS: [7, 30, 100],
+  /** Le jour j décalé de n jours (dates « AAAA-MM-JJ », heure locale). */
+  decaler(j, n) {
+    const d = new Date(j + "T12:00:00");
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  },
+  joursActifs(p) { return new Set([...(p.jours || []), ...(p.reprises || [])]); },
+  /**
+   * État de la série : jours (série en cours), meilleure, repos (jours de repos en réserve),
+   * couverts (jours manqués couverts par un repos), aujourdhui (déjà une activité aujourd'hui ?),
+   * cassure (dernière série perdue : { jour du premier jour manqué, serie }).
+   */
+  etatSerie(p = this.lire()) {
+    const actifs = this.joursActifs(p), auj = this.jour();
+    const r = { jours: 0, meilleure: 0, repos: 0, couverts: [], aujourdhui: actifs.has(auj), cassure: null };
+    const premier = [...actifs].filter(j => j <= auj).sort()[0];
+    if (!premier) return r;
+    let n = 0, repos = 0, depuisGain = 0;
+    for (let j = premier; j <= auj; j = this.decaler(j, 1)) {
+      if (actifs.has(j)) {
+        n++;
+        r.meilleure = Math.max(r.meilleure, n);
+        if (++depuisGain === this.REPOS_TOUS_LES) { depuisGain = 0; repos = Math.min(this.REPOS_MAX, repos + 1); }
+      } else if (j === auj) {
+        // la journée n'est pas finie : rien n'est perdu
+      } else if (n > 0 && repos > 0) {
+        repos--;
+        r.couverts.push(j);
+      } else {
+        if (n > 0) r.cassure = { jour: j, serie: n };
+        n = 0; repos = 0; depuisGain = 0;
+      }
+    }
+    r.jours = n;
+    r.repos = repos;
+    return r;
+  },
+  serie() { return this.etatSerie().jours; },
+  /** Semaines d'affilée (du lundi au dimanche) avec au moins une activité : pour qui préfère ce rythme. */
+  semaines(p = this.lire()) {
+    const lundi = j => { const d = new Date(j + "T12:00:00"); return this.decaler(j, -((d.getDay() + 6) % 7)); };
+    const s = new Set([...this.joursActifs(p)].map(lundi));
+    let w = lundi(this.jour()), n = 0;
+    if (!s.has(w)) w = this.decaler(w, -7); // semaine en cours pas encore commencée : rien n'est perdu
+    while (s.has(w)) { n++; w = this.decaler(w, -7); }
     return n;
+  },
+  /**
+   * Reprise gratuite d'une série perdue : si une série d'au moins 3 jours s'est arrêtée il y a
+   * peu (3 jours manqués au plus, le dernier il y a 3 jours au plus), et pas de reprise ce mois-ci.
+   */
+  repriseProposee(p = this.lire()) {
+    const c = this.etatSerie(p).cassure;
+    if (!c || c.serie < 3) return null;
+    const actifs = this.joursActifs(p), auj = this.jour(), manques = [];
+    for (let j = c.jour; j < auj && !actifs.has(j); j = this.decaler(j, 1)) manques.push(j);
+    if (!manques.length || manques.length > 3 || manques[manques.length - 1] < this.jour(-3)) return null;
+    if ((p.reprises || []).some(j => j >= this.jour(-35))) return null;
+    return { serie: c.serie, manques };
+  },
+  reprendreSerie() {
+    const p = this.lire(), r = this.repriseProposee(p);
+    if (!r) return false;
+    p.reprises = [...new Set([...p.reprises, ...r.manques])].sort();
+    this.sauver(p);
+    return true;
   },
   /** Activité sans signe précis (épeler, phrases…) : compte quand même pour la série de jours. */
   activite() {
@@ -210,18 +353,8 @@ const Progression = {
     this.noterActivite(p).x++;
     this.sauver(p);
   },
-  /** Plus longue suite de jours d'activité consécutifs. */
-  meilleureSerie() {
-    const jours = [...new Set(this.lire().jours)].sort();
-    let meilleure = 0, courante = 0, veille = null;
-    for (const j of jours) {
-      const d = new Date(j + "T12:00:00");
-      courante = veille && Math.round((d - veille) / 864e5) === 1 ? courante + 1 : 1;
-      meilleure = Math.max(meilleure, courante);
-      veille = d;
-    }
-    return meilleure;
-  },
+  /** Plus longue série (jours de repos et reprises compris). */
+  meilleureSerie() { return this.etatSerie().meilleure; },
   reinitialiser() {
     this.sauver(this.vide());
     if (typeof Records !== "undefined") Records.reinitialiser();
@@ -232,7 +365,7 @@ const Progression = {
 //  sens « max » : plus c'est haut, mieux c'est ; « min » : plus c'est bas (ex. nombre de coups).
 const Records = {
   get CLE() { return Profils.cle("lsf-records"); },
-  SENS: { sprint: "max", paires: "min", ecrire: "max", epeler: "max", comprendre: "max", construire: "max" },
+  SENS: { sprint: "max", paires: "min", ecrire: "max", epeler: "max", comprendre: "max", construire: "max", lire: "max" },
   vide() { return { meilleurs: {}, defis: {}, lecons: {} }; },
   lire() {
     try {
@@ -286,11 +419,13 @@ const Records = {
 
 // Réglages de l'apprenant, rangés à part : « Réinitialiser ma progression » ne les efface pas.
 //  - gaucher : vidéos et photos retournées comme dans un miroir, directions inversées ;
-//  - theme : « clair » (par défaut), « sombre » (gris-vert doux) ou « auto » (comme l'appareil).
+//  - theme : « clair » (par défaut), « sombre » (gris-vert doux) ou « auto » (comme l'appareil) ;
+//  - serie : la série affichée en « jours », en « semaines », ou « masquee ».
 const Reglages = {
   get CLE() { return Profils.cle("lsf-reglages"); },
-  DEFAUT: { gaucher: false, theme: "clair" },
+  DEFAUT: { gaucher: false, theme: "clair", serie: "jours" },
   THEMES: ["clair", "sombre", "auto"],
+  SERIES: ["jours", "semaines", "masquee"],
   lire() {
     try { return { ...this.DEFAUT, ...JSON.parse(localStorage.getItem(this.CLE) || "{}") }; }
     catch { return { ...this.DEFAUT }; }
@@ -302,7 +437,8 @@ const Reglages = {
     return r;
   },
   get gaucher() { return !!this.lire().gaucher; },
-  get theme() { const t = this.lire().theme; return this.THEMES.includes(t) ? t : "clair"; }
+  get theme() { const t = this.lire().theme; return this.THEMES.includes(t) ? t : "clair"; },
+  get serie() { const s = this.lire().serie; return this.SERIES.includes(s) ? s : "jours"; }
 };
 
 // Sauvegarde : la progression ne vit que dans ce navigateur. Pour ne pas la perdre (historique
@@ -335,7 +471,12 @@ const Sauvegarde = {
       if (!(boite >= 1 && boite <= 5) || !this.JOUR.test(c.prochaine)) continue; // carte abîmée : ignorée
       cartes[k] = { boite, prochaine: c.prochaine, appris: !!c.appris,
         vues: Math.max(0, Math.round(+c.vues) || 0), justes: Math.max(0, Math.round(+c.justes) || 0) };
+      const echecs = Math.max(0, Math.round(+c.echecs) || 0);
+      if (echecs) cartes[k].echecs = echecs;
     }
+    const carnet = {};
+    for (const [k, j] of Object.entries(p.carnet && typeof p.carnet === "object" ? p.carnet : {})) if (k.length <= 80 && this.JOUR.test(j)) carnet[k] = j;
+    const reprises = [...new Set((Array.isArray(p.reprises) ? p.reprises : []).filter(j => this.JOUR.test(j)))].sort();
     const quiz = { bonnes: Math.max(0, +p.quiz?.bonnes || 0), total: Math.max(0, +p.quiz?.total || 0) };
     const jours = [...new Set((Array.isArray(p.jours) ? p.jours : []).filter(j => this.JOUR.test(j)))].sort();
     const journal = {};
@@ -347,7 +488,7 @@ const Sauvegarde = {
       ? { nom: Profils.nettoyerNom(s.profil.nom), avatar: Avatar.verifier(s.profil.avatar), cree: this.JOUR.test(s.profil.cree) ? s.profil.cree : null }
       : null;
     const reglages = { ...Reglages.DEFAUT, ...(s.reglages && typeof s.reglages === "object" ? s.reglages : {}) };
-    return { app: this.APP, version: this.VERSION, date: s.date, progression: { cartes, quiz, jours, journal }, reglages,
+    return { app: this.APP, version: this.VERSION, date: s.date, progression: { cartes, quiz, jours, journal, carnet, reprises }, reglages,
       records: Records.verifier(s.records), profil };
   },
 
@@ -362,6 +503,8 @@ const Sauvegarde = {
       if (!ca) { cartes[k] = { ...cb }; continue; }
       const garder = cb.vues > ca.vues || (cb.vues === ca.vues && (cb.boite > ca.boite || (cb.boite === ca.boite && cb.prochaine > ca.prochaine))) ? cb : ca;
       cartes[k] = { ...garder, appris: ca.appris || cb.appris };
+      const echecs = Math.max(ca.echecs || 0, cb.echecs || 0); // compteur d'échecs : le plus grand
+      if (echecs) cartes[k].echecs = echecs; else delete cartes[k].echecs;
     }
     const quiz = (b.quiz.total > a.quiz.total ? b : a).quiz;
     // journal : pour un même jour, on garde le plus grand nombre de chaque compteur
@@ -370,7 +513,8 @@ const Sauvegarde = {
       const x = journal[j] ||= { q: 0, j: 0, n: 0, a: 0, x: 0 };
       for (const c of Object.keys(x)) x[c] = Math.max(x[c], e[c] || 0);
     }
-    return { cartes, quiz: { ...quiz }, jours: [...new Set([...a.jours, ...b.jours])].sort(), journal };
+    return { cartes, quiz: { ...quiz }, jours: [...new Set([...a.jours, ...b.jours])].sort(), journal,
+      carnet: { ...(b.carnet || {}), ...(a.carnet || {}) }, reprises: [...new Set([...(a.reprises || []), ...(b.reprises || [])])].sort() };
   },
 
   /** mode « fusionner » (garde aussi la progression actuelle) ou « remplacer ». */
@@ -388,6 +532,7 @@ const Sauvegarde = {
     if (mode === "remplacer") {
       Reglages.changer("gaucher", !!s.reglages.gaucher);
       if (Reglages.THEMES.includes(s.reglages.theme)) Reglages.changer("theme", s.reglages.theme);
+      if (Reglages.SERIES.includes(s.reglages.serie)) Reglages.changer("serie", s.reglages.serie);
     }
     return p;
   },
