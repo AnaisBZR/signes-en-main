@@ -63,6 +63,7 @@
           "#/entrainement", "#/entrainement/sprint/tout", "#/entrainement/paires/famille", "#/entrainement/ecrire/couleurs",
           "#/entrainement/epeler", "#/entrainement/lire", "#/reviser/cartes", "#/quiz/revision", "#/quiz/difficiles", "#/quiz/carnet", "#/quiz/salutations", "#/mes-signes", "#/qui-signe", "#/entrainement/comprendre", "#/entrainement/construire", "#/entrainement/defi", "#/entrainement/prenom",
           "#/credits", "#/confidentialite", "#/accessibilite", "#/compte", "#/compte/nouveau", "#/compte/profils", "#/compte/personnage", "#/connexion", "#/connexion/inscription", "#/comprendre", "#/comprendre/vraie-langue", "#/comprendre/visage", "#/comprendre/questions", "#/comprendre/epeler-nom-signe", "#/comprendre/temps", "#/comprendre/negation", "#/comprendre/etre-articles", "#/comprendre/culture-sourde", "#/comprendre/pluriel", "#/comprendre/espace", "#/comprendre/histoire", "#/comprendre/nombres"];
+        w.eval('Reglages.changer("langue", "lsf")'); // l'accueil « #/ » ouvre la LSF
         for (const p of pages) await verifier(p);
         ecrire(`Pages principales : ${pages.length} vérifiées`);
 
@@ -71,6 +72,20 @@
           for (const e of t.entrees) await verifier(`#/signe/${t.id}/${encodeURIComponent(e.k)}`, d => d.querySelector("video") ? null : "pas de vidéo");
         }
         ecrire(`Thèmes et fiches des leçons vérifiés`);
+
+        // Partie ASL (langue des signes américaine) : pages, thèmes et fiches (photos)
+        const A = w.eval("ASL_DATA");
+        const pagesAsl = ["#/asl", "#/asl/lecons", "#/asl/signes", "#/asl/alphabet", "#/asl/alphabet/quiz", "#/asl/alphabet/lire",
+          "#/asl/entrainement", "#/asl/quiz/tout", "#/asl/quiz/reviser", "#/asl/comprendre", "#/asl/sources",
+          ...w.eval("LECONS_ASL").map(l => `#/asl/comprendre/${l.id}`)];
+        for (const p of pagesAsl) await verifier(p);
+        for (const t of A.themes) {
+          await verifier(`#/asl/theme/${t.id}`, d => d.querySelectorAll(".ligne-signe").length === A.signes.filter(s => s.theme === t.id).length ? null : "liste des signes incomplète");
+          await verifier(`#/asl/quiz/${t.id}`, d => d.querySelector("[data-id]") ? null : "pas de question");
+        }
+        for (const s of A.signes) await verifier(`#/asl/signe/${s.id}`, d => d.querySelectorAll(".posture img").length === s.photos.length && d.querySelector(".conseils-signe li") ? null : "photos ou déroulé manquants");
+        w.eval('Reglages.changer("langue", "lsf")');
+        ecrire(`Partie ASL : ${pagesAsl.length + 2 * A.themes.length + A.signes.length} pages vérifiées`);
 
         // Un quiz complet par thème : on répond à chaque question (la première réponse proposée)
         for (const t of T) {

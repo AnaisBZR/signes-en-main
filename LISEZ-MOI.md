@@ -4,6 +4,12 @@ Site pour apprendre la Langue des Signes Française (LSF) : leçons par thèmes,
 révision intelligente (boîtes de Leitner), alphabet, et un dictionnaire de 746 mots
 avec de vraies vidéos de personnes qui signent, toutes sous licence libre (Wikimedia Commons).
 
+Une partie **ASL** (langue des signes américaine, la plus utilisée des langues des signes
+anglophones) s'ouvre depuis l'accueil (« ASL »). Les explications restent en français.
+Faute de vidéos libres, ses 69 signes sont montrés en photos (Wikimedia Commons, CC BY-SA),
+avec leur déroulé traduit du Wiktionnaire anglais et des liens vers des dictionnaires vidéo.
+Les données viennent de `scripts/construire_asl.py`, qui fabrique `js/asl-donnees.js`.
+
 ## Ouvrir le site
 
 Double-cliquez sur **« Ouvrir le site.bat »** (il faut Python). Le site s'ouvre à
@@ -41,7 +47,7 @@ Double-cliquez sur **« Vérifier le site.bat »**. Il :
 Après avoir ajouté des vidéos, lancez `python scripts/transcodages.py` : il repère les
 versions allégées (480p) préparées par Wikimedia Commons et les écrit dans `js/transcodages.js`.
 
-Pour tester toutes les pages dans le navigateur (environ 960 pages, et un quiz complet par
+Pour tester toutes les pages dans le navigateur (environ 1 060 pages, dont la partie ASL, et un quiz complet par
 thème) : site ouvert, allez sur http://127.0.0.1:8766/tests/navigateur.html.
 
 ## Mise en ligne (GitHub Pages)

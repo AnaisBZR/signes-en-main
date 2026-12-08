@@ -17,7 +17,7 @@
 // ---------------------------------------------------------------------
 const Profils = {
   CLE: "lsf-profils",
-  CLES_PERSO: ["lsf-progression-v2", "lsf-records", "lsf-reglages", "lsf-derniere-sauvegarde", "lsf-session"],
+  CLES_PERSO: ["lsf-progression-v2", "lsf-asl", "lsf-records", "lsf-reglages", "lsf-derniere-sauvegarde", "lsf-session"],
   NOM_MAX: 24,
   MAX: 8,
 
@@ -361,11 +361,56 @@ const Progression = {
   }
 };
 
+// Progression en langue des signes américaine (ASL), à part de celle de la LSF : mêmes boîtes
+// de révision, mais d'autres signes. Les jours d'entraînement comptent dans la même série.
+const ProgressionASL = {
+  get CLE() { return Profils.cle("lsf-asl"); },
+  lire() {
+    try {
+      const p = JSON.parse(localStorage.getItem(this.CLE));
+      if (p && p.cartes && typeof p.cartes === "object") return p;
+    } catch { /* illisible : on repart de zéro */ }
+    return { cartes: {} };
+  },
+  sauver(p) {
+    try { localStorage.setItem(this.CLE, JSON.stringify(p)); } catch { /* navigation privée */ }
+    signalerChangement();
+  },
+  carte(id) { return this.lire().cartes[id] || null; },
+  estAppris(id) { return Progression.appris(this.carte(id)); },
+  /** Réponse à une question sur le signe id (même règle que Progression.repondre). */
+  repondre(id, juste) {
+    const p = this.lire();
+    const c = p.cartes[id] ||= { boite: 1, prochaine: Progression.jour(), appris: false, vues: 0, justes: 0 };
+    c.vues++;
+    if (juste) {
+      c.justes++;
+      c.boite = Math.min(5, c.boite + 1);
+      c.prochaine = Progression.jour(Progression.INTERVALLES[c.boite]);
+    } else {
+      c.boite = 1;
+      c.prochaine = Progression.jour();
+      c.echecs = (c.echecs || 0) + 1;
+    }
+    this.sauver(p);
+    Progression.activite(); // un jour d'entraînement, pour la série
+    return c;
+  },
+  /** Signes dont la révision tombe aujourd'hui ou avant. */
+  aReviser() {
+    const auj = Progression.jour();
+    return Object.entries(this.lire().cartes).filter(([, c]) => c.prochaine <= auj).map(([id]) => id);
+  },
+  reinitialiser() { this.sauver({ cartes: {} }); }
+};
+
+
 // Records des exercices (page « S'entraîner ») et défis du jour réussis.
 //  sens « max » : plus c'est haut, mieux c'est ; « min » : plus c'est bas (ex. nombre de coups).
 const Records = {
   get CLE() { return Profils.cle("lsf-records"); },
-  SENS: { sprint: "max", paires: "min", ecrire: "max", epeler: "max", comprendre: "max", construire: "max", lire: "max" },
+  SENS: { sprint: "max", paires: "min", ecrire: "max", epeler: "max", comprendre: "max", construire: "max", lire: "max",
+    "asl-lettres": "max", "asl-lire": "max", "asl-tout": "max" },
   vide() { return { meilleurs: {}, defis: {}, lecons: {} }; },
   lire() {
     try {
@@ -420,12 +465,14 @@ const Records = {
 // Réglages de l'apprenant, rangés à part : « Réinitialiser ma progression » ne les efface pas.
 //  - gaucher : vidéos et photos retournées comme dans un miroir, directions inversées ;
 //  - theme : « clair » (par défaut), « sombre » (gris-vert doux) ou « auto » (comme l'appareil) ;
-//  - serie : la série affichée en « jours », en « semaines », ou « masquee ».
+//  - serie : la série affichée en « jours », en « semaines », ou « masquee » ;
+//  - langue : « lsf » (langue des signes française) ou « asl » (américaine), choisie sur l'accueil.
 const Reglages = {
   get CLE() { return Profils.cle("lsf-reglages"); },
-  DEFAUT: { gaucher: false, theme: "clair", serie: "jours" },
+  DEFAUT: { gaucher: false, theme: "clair", serie: "jours", langue: "lsf" },
   THEMES: ["clair", "sombre", "auto"],
   SERIES: ["jours", "semaines", "masquee"],
+  LANGUES: ["lsf", "asl"],
   lire() {
     try { return { ...this.DEFAUT, ...JSON.parse(localStorage.getItem(this.CLE) || "{}") }; }
     catch { return { ...this.DEFAUT }; }
@@ -438,7 +485,8 @@ const Reglages = {
   },
   get gaucher() { return !!this.lire().gaucher; },
   get theme() { const t = this.lire().theme; return this.THEMES.includes(t) ? t : "clair"; },
-  get serie() { const s = this.lire().serie; return this.SERIES.includes(s) ? s : "jours"; }
+  get serie() { const s = this.lire().serie; return this.SERIES.includes(s) ? s : "jours"; },
+  get langue() { const l = this.lire().langue; return this.LANGUES.includes(l) ? l : "lsf"; }
 };
 
 // Sauvegarde : la progression ne vit que dans ce navigateur. Pour ne pas la perdre (historique
@@ -454,26 +502,45 @@ const Sauvegarde = {
   creer() {
     const profil = Profils.actif();
     return { app: this.APP, version: this.VERSION, date: new Date().toISOString(),
-      progression: Progression.lire(), reglages: Reglages.lire(), records: Records.lire(),
+      progression: Progression.lire(), asl: ProgressionASL.lire(), reglages: Reglages.lire(), records: Records.lire(),
       ...(profil ? { profil: { nom: profil.nom, avatar: profil.avatar, cree: profil.cree } } : {}) };
   },
   nomFichier() { return `signes-en-main-sauvegarde-${Progression.jour()}.json`; },
 
   /** Vérifie une sauvegarde lue dans un fichier ou un code. Renvoie la sauvegarde nettoyée, ou lève une erreur lisible. */
-  verifier(s) {
-    if (!s || typeof s !== "object" || s.app !== this.APP) throw new Error("Ce fichier n'est pas une sauvegarde de Signes en main.");
-    if (s.version > this.VERSION) throw new Error("Cette sauvegarde vient d'une version plus récente du site.");
-    const p = s.progression;
-    if (!p || typeof p.cartes !== "object" || Array.isArray(p.cartes)) throw new Error("La sauvegarde est abîmée (progression illisible).");
+  /** Cartes de révision lisibles seulement (boîte 1 à 5, date valide) ; les autres sont ignorées. */
+  verifierCartes(source) {
     const cartes = {};
-    for (const [k, c] of Object.entries(p.cartes)) {
+    for (const [k, c] of Object.entries(source && typeof source === "object" && !Array.isArray(source) ? source : {})) {
       const boite = Math.round(+c?.boite);
-      if (!(boite >= 1 && boite <= 5) || !this.JOUR.test(c.prochaine)) continue; // carte abîmée : ignorée
+      if (k.length > 80 || !(boite >= 1 && boite <= 5) || !this.JOUR.test(c.prochaine)) continue; // carte abîmée : ignorée
       cartes[k] = { boite, prochaine: c.prochaine, appris: !!c.appris,
         vues: Math.max(0, Math.round(+c.vues) || 0), justes: Math.max(0, Math.round(+c.justes) || 0) };
       const echecs = Math.max(0, Math.round(+c.echecs) || 0);
       if (echecs) cartes[k].echecs = echecs;
     }
+    return cartes;
+  },
+  /** Pour chaque signe, la version la plus travaillée des deux. */
+  fusionnerCartes(a, b) {
+    const cartes = { ...a };
+    for (const [k, cb] of Object.entries(b)) {
+      const ca = cartes[k];
+      if (!ca) { cartes[k] = { ...cb }; continue; }
+      const garder = cb.vues > ca.vues || (cb.vues === ca.vues && (cb.boite > ca.boite || (cb.boite === ca.boite && cb.prochaine > ca.prochaine))) ? cb : ca;
+      cartes[k] = { ...garder, appris: ca.appris || cb.appris };
+      const echecs = Math.max(ca.echecs || 0, cb.echecs || 0); // compteur d'échecs : le plus grand
+      if (echecs) cartes[k].echecs = echecs; else delete cartes[k].echecs;
+    }
+    return cartes;
+  },
+
+  verifier(s) {
+    if (!s || typeof s !== "object" || s.app !== this.APP) throw new Error("Ce fichier n'est pas une sauvegarde de Signes en main.");
+    if (s.version > this.VERSION) throw new Error("Cette sauvegarde vient d'une version plus récente du site.");
+    const p = s.progression;
+    if (!p || typeof p.cartes !== "object" || Array.isArray(p.cartes)) throw new Error("La sauvegarde est abîmée (progression illisible).");
+    const cartes = this.verifierCartes(p.cartes);
     const carnet = {};
     for (const [k, j] of Object.entries(p.carnet && typeof p.carnet === "object" ? p.carnet : {})) if (k.length <= 80 && this.JOUR.test(j)) carnet[k] = j;
     const reprises = [...new Set((Array.isArray(p.reprises) ? p.reprises : []).filter(j => this.JOUR.test(j)))].sort();
@@ -489,7 +556,7 @@ const Sauvegarde = {
       : null;
     const reglages = { ...Reglages.DEFAUT, ...(s.reglages && typeof s.reglages === "object" ? s.reglages : {}) };
     return { app: this.APP, version: this.VERSION, date: s.date, progression: { cartes, quiz, jours, journal, carnet, reprises }, reglages,
-      records: Records.verifier(s.records), profil };
+      asl: { cartes: this.verifierCartes(s.asl?.cartes) }, records: Records.verifier(s.records), profil };
   },
 
   /**
@@ -497,15 +564,7 @@ const Sauvegarde = {
    * la version la plus travaillée ; les jours d'activité s'additionnent.
    */
   fusionner(a, b) {
-    const cartes = { ...a.cartes };
-    for (const [k, cb] of Object.entries(b.cartes)) {
-      const ca = cartes[k];
-      if (!ca) { cartes[k] = { ...cb }; continue; }
-      const garder = cb.vues > ca.vues || (cb.vues === ca.vues && (cb.boite > ca.boite || (cb.boite === ca.boite && cb.prochaine > ca.prochaine))) ? cb : ca;
-      cartes[k] = { ...garder, appris: ca.appris || cb.appris };
-      const echecs = Math.max(ca.echecs || 0, cb.echecs || 0); // compteur d'échecs : le plus grand
-      if (echecs) cartes[k].echecs = echecs; else delete cartes[k].echecs;
-    }
+    const cartes = this.fusionnerCartes(a.cartes, b.cartes);
     const quiz = (b.quiz.total > a.quiz.total ? b : a).quiz;
     // journal : pour un même jour, on garde le plus grand nombre de chaque compteur
     const journal = {};
@@ -528,11 +587,13 @@ const Sauvegarde = {
     }
     const p = mode === "remplacer" ? s.progression : this.fusionner(Progression.lire(), s.progression);
     Progression.sauver(p);
+    ProgressionASL.sauver(mode === "remplacer" ? s.asl : { cartes: this.fusionnerCartes(ProgressionASL.lire().cartes, s.asl.cartes) });
     Records.sauver(mode === "remplacer" ? s.records : Records.fusionner(Records.lire(), s.records));
     if (mode === "remplacer") {
       Reglages.changer("gaucher", !!s.reglages.gaucher);
       if (Reglages.THEMES.includes(s.reglages.theme)) Reglages.changer("theme", s.reglages.theme);
       if (Reglages.SERIES.includes(s.reglages.serie)) Reglages.changer("serie", s.reglages.serie);
+      if (Reglages.LANGUES.includes(s.reglages.langue)) Reglages.changer("langue", s.reglages.langue);
     }
     return p;
   },

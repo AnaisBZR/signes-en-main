@@ -11,11 +11,11 @@
 //
 // VERSION et FICHIERS sont réécrits par scripts/versionner.py : ne pas les modifier à la main.
 
-const VERSION = "abed9127";
+const VERSION = "36463bd5";
 const FICHIERS = [
-  "css/style.css?v=0bea8c1a",
+  "css/style.css?v=ad924b31",
   "js/data.js?v=5a6aa943",
-  "js/progress.js?v=b18fc798",
+  "js/progress.js?v=ec766c25",
   "js/avatar.js?v=371f1e5d",
   "js/dictionnaire.js?v=caa1ed23",
   "js/alphabet.js?v=194b3d35",
@@ -26,11 +26,13 @@ const FICHIERS = [
   "js/phrases.js?v=d8cfab4e",
   "js/exercices.js?v=403f0197",
   "js/comprendre.js?v=8f681499",
-  "js/credits.js?v=ebe2c92a",
+  "js/credits.js?v=fc24330d",
   "js/pages-info.js?v=a09febbf",
   "js/en-ligne.js?v=2e73ee3d",
   "js/compte.js?v=be499261",
-  "js/app.js?v=d4bda0e0",
+  "js/asl-donnees.js?v=b3398374",
+  "js/asl.js?v=e70a7635",
+  "js/app.js?v=54b6c2d3",
   "manifest.webmanifest",
   "fonts/fraunces-latin.woff2",
   "fonts/inter-latin.woff2",

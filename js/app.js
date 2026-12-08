@@ -46,11 +46,13 @@ function majCompteurs() {
   const zone = document.getElementById("compteurs");
   if (!zone) return;
   const serie = serieAffichee();
-  const appris = TOUS_LES_SIGNES.filter(e => Progression.estAppris(e.k)).length;
+  const asl = Reglages.langue === "asl";
+  const appris = asl ? aslNbAppris() : TOUS_LES_SIGNES.filter(e => Progression.estAppris(e.k)).length;
+  const total = asl ? ASL.signes.length : TOUS_LES_SIGNES.length;
   const profil = Profils.actif();
   zone.innerHTML = `
     ${serie ? `<a class="compteur serie" href="#/progression" title="${serie.n} ${serie.texte}">${icone("flamme")}${serie.n}<span>${serie.court}</span><span class="visuellement-cache"> ${serie.texte}</span></a>` : ""}
-    <a class="compteur appris" href="#/progression" title="Signes appris">${icone("etoile")}${appris}<span>/${TOUS_LES_SIGNES.length}</span></a>
+    <a class="compteur appris" href="${asl ? "#/asl/lecons" : "#/progression"}" title="Signes appris${asl ? " en ASL" : ""}">${icone("etoile")}${appris}<span>/${total}</span><span class="visuellement-cache"> signes appris${asl ? " en ASL" : ""}</span></a>
     ${profil
       ? `<a class="compteur profil" href="#/compte" title="Mon profil : ${echapper(profil.nom)}">${Avatar.svg(profil.avatar, 30)}<span class="visuellement-cache">Mon profil : ${echapper(profil.nom)}</span></a>`
       : `<a class="compteur profil sans" href="#/compte/nouveau">${icone("sourire")}Créer mon profil</a>`}`;
@@ -132,6 +134,7 @@ function pageAccueil() {
   const appris = TOUS_LES_SIGNES.filter(e => Progression.estAppris(e.k)).length;
   const bonjour = Dico.trouver("Bonjour");
   app.innerHTML = `
+    ${htmlChoixLangue("lsf")}
     <section class="hero">
       <div class="hero-texte">
         <span class="surtitre">${Profils.actif() ? `Bonjour ${echapper(Profils.actif().nom)}` : "Langue des Signes Française"}</span>
@@ -1100,7 +1103,12 @@ function route() {
   clearTimeout(minuteurEpeler);
   quitterPage(); // arrête l'exercice en cours (minuteurs, clavier) : voir exercices.js
   const [, page, p1, p2] = (location.hash || "#/").slice(1).split("/");
-  const rubrique = { theme: "lecons", signe: "lecons", mot: "dictionnaire", quiz: "reviser" }[page] || page || "";
+  // Langue des signes : l'accueil ouvre celle choisie ; une page propre à une langue la sélectionne.
+  if (!page && Reglages.langue === "asl") { location.replace("#/asl"); return; }
+  const langue = langueDeLaPage(page);
+  if (langue && langue !== Reglages.langue) Reglages.changer("langue", langue);
+  majNavigation();
+  const rubrique = page === "asl" ? rubriqueAsl(p1) : { theme: "lecons", signe: "lecons", mot: "dictionnaire", quiz: "reviser" }[page] || page || "";
   document.querySelectorAll(".topbar nav a").forEach(a => {
     const ici = a.getAttribute("href") === "#/" + rubrique;
     a.classList.toggle("actif", ici);
@@ -1150,6 +1158,7 @@ function afficherPage(page, p1, p2) {
     case "credits": return pageCredits();
     case "confidentialite": return pageConfidentialite();
     case "accessibilite": return pageAccessibilite();
+    case "asl": return pageAsl();
     default: return page404();
   }
 }

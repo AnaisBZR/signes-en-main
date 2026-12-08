@@ -1067,3 +1067,81 @@ html.gaucher .vignette img { transform: scaleX(-1); }
   .btn-outil[aria-pressed="true"], .btn-carnet[aria-pressed="true"], .palier.atteint { outline: 2px solid Highlight; }
   .vignette-a-revoir { outline: 2px solid Mark; }
 }
+
+/* ===================================================================
+   Partie ASL (langue des signes américaine) : js/asl.js
+   =================================================================== */
+.choix-langue { display: flex; gap: 10px; flex-wrap: wrap; margin: 4px 0 18px; }
+.choix-langue a {
+  display: grid; gap: 1px; min-width: 150px; padding: 10px 16px; border-radius: 14px; text-decoration: none;
+  color: var(--texte); background: var(--surface); box-shadow: var(--ombre); border: 2px solid transparent;
+}
+.choix-langue a strong { font-family: var(--titre); font-size: 1.15rem; font-weight: 600; }
+.choix-langue a span { font-size: .85rem; color: var(--doux); }
+.choix-langue a:hover { border-color: var(--accent); }
+.choix-langue a[aria-current] { border-color: var(--accent); background: var(--accent-fond, var(--surface)); }
+.choix-langue a[aria-current] strong::after { content: " ✓"; color: var(--accent-texte); }
+
+.postures { margin: 0; }
+.postures-images { display: flex; align-items: center; gap: 8px; background: var(--surface); border-radius: var(--rayon); padding: 12px; box-shadow: var(--ombre); }
+.posture { position: relative; flex: 1 1 0; min-width: 0; }
+.posture img { display: block; width: 100%; max-height: 340px; object-fit: contain; border-radius: 10px; background: var(--blanc-photo); }
+.numero-posture {
+  position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: #fff; font-weight: 700; font-size: .85rem;
+}
+.fleche-posture { color: var(--doux); font-size: 1.4rem; flex: none; }
+.postures figcaption { margin-top: 8px; }
+html.gaucher .posture img, html.gaucher .alphabet-asl .lettre img, html.gaucher .choix-photo-asl img { transform: scaleX(-1); }
+.hero-postures .postures-images { padding: 10px; }
+.hero-postures .posture img { max-height: 260px; }
+
+.mot-anglais { color: var(--doux); font-weight: 400; }
+.mot-anglais-grand { font-size: 1.1rem; margin-top: -6px; }
+.titre-etapes { font-size: 1.1rem; margin: 18px 0 4px; }
+.note-signe { background: var(--fond-2); border-radius: 12px; padding: 10px 14px; }
+.liens-video { margin-top: 18px; padding: 14px 16px; border-radius: 14px; border: 1px dashed var(--tres-doux); }
+.liens-video ul { margin: 6px 0; padding-left: 1.2em; }
+.liens-video li { margin: 4px 0; }
+
+.recherche-asl { display: grid; gap: 6px; font-weight: 600; max-width: 520px; margin-bottom: 6px; }
+.recherche-asl input, .form-reponse input {
+  font: inherit; font-weight: 400; font-size: 1.05rem; padding: 11px 14px; border-radius: 12px;
+  border: 2px solid var(--bord); background: var(--surface); color: var(--texte);
+}
+.recherche-asl input:focus, .form-reponse input:focus { outline: none; border-color: var(--accent); }
+.form-reponse { display: grid; gap: 8px; font-weight: 600; }
+.form-reponse input { text-transform: uppercase; letter-spacing: .08em; }
+
+.alphabet-asl .lettre img { aspect-ratio: 323 / 424; }
+.lettre-grande img[src$=".svg"] { aspect-ratio: 323 / 424; width: min(100%, 220px); }
+.epellation-asl { min-height: 300px; }
+.zoom-carte p { margin: 8px 0; }
+
+.quiz-asl .postures-images { box-shadow: none; padding: 0; }
+.choix-photos-asl { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; max-width: 860px; }
+.choix-photo-asl {
+  display: flex; gap: 6px; padding: 8px; border: none; border-radius: var(--rayon); background: var(--surface);
+  box-shadow: var(--ombre); cursor: pointer; font: inherit;
+}
+.choix-photo-asl img { flex: 1 1 0; min-width: 0; height: 150px; object-fit: contain; border-radius: 8px; background: var(--blanc-photo); }
+.choix-photo-asl:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--accent) inset; }
+.choix-photo-asl.juste { box-shadow: 0 0 0 3px var(--ok) inset; }
+.choix-photo-asl.faux { box-shadow: 0 0 0 3px var(--ko) inset; opacity: .75; }
+.choix-photo-asl:disabled { cursor: default; }
+
+.lecon-asl { max-width: 760px; }
+.lecon-asl video { width: 100%; border-radius: var(--rayon); background: #000; margin: 8px 0; }
+.sources-lecon { font-size: .92rem; }
+
+@media (max-width: 760px) {
+  .fiche-asl { grid-template-columns: 1fr; gap: 20px; }
+  .choix-photos-asl { grid-template-columns: 1fr; }
+  .choix-photo-asl img { height: 120px; }
+}
+.nav-asl { justify-content: space-between; margin-top: 28px; }
+@media (max-width: 520px) {
+  .postures[style*="--n:3"] .postures-images, .postures[style*="--n:4"] .postures-images { flex-wrap: wrap; }
+  .postures[style*="--n:3"] .posture, .postures[style*="--n:4"] .posture { flex: 1 1 40%; }
+  .postures[style*="--n:3"] .fleche-posture, .postures[style*="--n:4"] .fleche-posture { display: none; }
+}

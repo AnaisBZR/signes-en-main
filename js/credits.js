@@ -49,6 +49,7 @@ function pageCredits() {
     <p class="hero-sous">Ce site n'existe que grâce aux personnes qui ont filmé leurs signes et les ont partagés librement.
       Merci à elles. Toutes les vidéos et photos sont hébergées sur <a href="https://commons.wikimedia.org/wiki/Category:Videos_of_French_Sign_Language" target="_blank" rel="noopener">Wikimedia Commons</a>
       et lues directement depuis Commons, sans être modifiées.</p>
+    <p>La partie en langue des signes américaine (ASL) a ses propres sources : <a href="#/asl/sources">Sources et licences de la partie ASL</a>.</p>
 
     <section>
       <h2>Les personnes qui signent</h2>
